@@ -13,38 +13,35 @@ Phases are ordered so each layer is hardened before the next major feature lands
 
 ---
 
-## Phase 2 — Unified File Navigation/Editing & Preview
+## Phase 2 — Unified File Navigation/Editing & Preview *(completed)*
 
-**Goal:** Replace the overlapping `nvim-tree` + `oil.nvim` + `yazi.nvim` stack
-([`lua/plugins/files/nvim-tree.lua`](../lua/plugins/files/nvim-tree.lua),
-[`lua/plugins/files/oil.lua`](../lua/plugins/files/oil.lua),
-[`lua/plugins/files/yazi.lua`](../lua/plugins/files/yazi.lua)) with a native
-Neovim workflow that supports Miller-column navigation, Yazi-style
-selection/cut/copy/paste, modal buffer editing, and a big-picture repository tree
-view — and drop `yazi.nvim` if a native setup covers all needs cleanly.
+**Shipped:** Replaced `oil.nvim` and `yazi.nvim` with **`canola.nvim`**
+([`lua/plugins/files/canola.lua`](../lua/plugins/files/canola.lua)) + a native
+full-screen 3-column **Miller explorer**
+([`lua/features/miller.lua`](../lua/features/miller.lua)), kept **`nvim-tree`**
+([`lua/plugins/files/nvim-tree.lua`](../lua/plugins/files/nvim-tree.lua)) in the
+`left` slot for repo overview, and upgraded [`lua/features/preview.lua`](../lua/features/preview.lua)
+as a shared preview renderer.
 
-### 2a. Explorer Architecture & Plugin Evaluation
-- [ ] Evaluate existing plugins before committing to a fork or custom build:
-  - **`coil.nvim`** (`allen-liaoo/coil.nvim`) — adds Yazi-style Miller columns + preview on top of `oil.nvim`.
-  - **`canola.nvim`** (`barrettruth/canola.nvim`) — maintained, cleaned-up fork/take on `oil.nvim`.
-  - **`mini.files`** — native Miller columns + buffer-as-filesystem editing (check extensibility for selection/yank/paste workflows vs. Oil).
-- [ ] Decide on architecture:
-  - *Trade-off to keep in mind:* Tree view and Miller columns are distinct mental models; a single fork trying to own tree + Miller + modal buffer editing + staged cut/copy/paste can become heavy to maintain.
-  - *Pragmatic option:* Keep `oil.nvim` (or `canola.nvim`) as the filesystem-editing engine, layer a thin Miller-column + selection/cut/copy/paste wrapper (via `coil.nvim` or a small `lua/features/` module), remove `yazi.nvim`, and decide whether a lightweight tree toggle or keeping `nvim-tree` strictly for repo-overview is simpler than rebuilding tree rendering.
-  - *Fork / plugin-on-plugin option:* Fork or extend the chosen base plugin if upstream hooks are too limiting for unified keymaps, layout-slot integration, and selection staging.
-- [ ] Ensure the chosen explorer integrates with `lua/features/layout/` slots, `NVCompanionPanels`, and the unified panel/keybind conventions from Phase 1.
-- [ ] Add regression tests covering open/close, navigation, and layout coexistence.
+### 2a. Explorer Architecture & Native Miller View
+- [x] Evaluated `coil.nvim`, `canola.nvim`, `mini.files`, and `fyler.nvim`; chose `canola.nvim` (`branch = 'canola'`) + native `lua/features/miller.lua` + `nvim-tree` in the `left` slot, and removed `oil.nvim` and `yazi.nvim`.
+- [x] Built full-screen temporary-tab Miller view (10% Parent / 40% Canola / 50% Preview) registered in `NVTabs` & `NVClose`:
+  - `<A-e>` toggles Miller preserving dir/tabs/staging; `<A-E>` jumps to the active file's directory.
+  - `<C-h>` / `<C-l>` navigate directories (`<C-l>` is a no-op on files/images); `<M-j>` / `<M-k>` scroll the preview pane.
+  - Yazi-style live column filter (`f` / `F`, [`lua/features/files/filter.lua`](../lua/features/files/filter.lua)) displayed as `(filter: <query>)` in lualine bottom-left.
+  - Per-tab `<Space>` selection marks (yellow `●`) + cross-tab `gy` copy (green `●`), `gx` cut (red `●`), `gp` paste with `NVDialogs` conflict prompt, `gu`/`gX` unstage/clear.
+  - Yazi-style virtual tabs (`gt`, `gT`, `]t`/`[t`, `g1`–`g9`) shown in lualine bottom-left, plus `user:group` + colored Linux/octal permissions in lualine bottom-right.
+  - Custom `NVDialogs.select` for both Canola `:w`/`<C-s>` confirmations and unsaved-changes exit prompts.
+- [x] Added regression suite [`tests/files.sh`](../tests/files.sh) covering `nvim-tree` slot, Miller nav/tabs/marks/staging, and preview rendering.
 
 ### 2b. Preview Enhancements
-Current preview implementation lives in [`lua/features/preview.lua`](../lua/features/preview.lua)
-and already renders PNGs via Neovim 0.13 `vim.ui.img` (Kitty graphics protocol).
-- [ ] Broaden image format support (JPEG, WebP, SVG, GIF first frame) via conversion or direct protocol support where available.
-- [ ] Add non-image rich previews:
-  - PDF first-page / page-turn preview.
-  - Archive listings (`.zip`, `.tar.*`).
-  - Directory summary / tree preview when hovering a directory.
-  - Better syntax highlighting, truncation, and binary-file detection for large files.
-- [ ] Ensure preview positioning, resizing, and teardown behave cleanly across both Miller-column and tree/picker contexts.
+- [x] Generalized [`lua/features/preview.lua`](../lua/features/preview.lua) (`NVPreview.render_into`) for both `nvim-tree` (`P` inset float) and Miller's right column.
+- [x] Broadened image support: PNG directly + JPEG/WebP/GIF/SVG/TIFF/BMP converted asynchronously via `magick` to cached PNGs rendered with `vim.ui.img`.
+- [x] Added rich non-image previews:
+  - PDF first-page preview via `pdftoppm` → `vim.ui.img`.
+  - Archive listings (`.zip` via `unzip -l`, `.tar.*`/`.tgz` via `tar -tf`).
+  - eza-style directory preview in `P` mode (permissions, sizes, timestamps, symlinks + broken-link detection, full-size icons).
+  - Binary-safe metadata detection, markdown `render-markdown` + `spell=false` handling, and truncation for large text files.
 
 ---
 
