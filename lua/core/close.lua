@@ -10,6 +10,7 @@ NVClose.priority = {
   'dashboard',
   'mason',
   'snacks_lazygit',
+  'miller',
   'grug-far',
   'help_docs',
   'terminal',

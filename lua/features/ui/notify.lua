@@ -63,6 +63,7 @@ local TOAST_ROWS = 2
 local TOAST_GAP = 1
 local toast_ns = vim.api.nvim_create_namespace 'nv-toast'
 local TOAST_CHIP = { trace = 'Muted', debug = 'Muted', info = 'Blue', warn = 'Yellow', error = 'Red' }
+local TOAST_ICON = { trace = '󰌶', debug = '󰌶', info = '󰋽', warn = '󰀪', error = '󰅚' }
 
 --- Top-right corner of the editing area: just left of the right panels.
 function NVNotify.anchor()
@@ -115,13 +116,22 @@ function NVNotify.toast(entry)
     return
   end
   local info = level_info(entry.level)
-  local label = (' %s '):format(info.label)
-  local title = entry.title
-  if title and vim.fn.strdisplaywidth(label .. '  ' .. title) > TOAST_W then
-    title = vim.fn.strcharpart(title, 0, TOAST_W - vim.fn.strdisplaywidth(label) - 3) .. '…'
+  local level_title = info.label:sub(1, 1):upper() .. info.label:sub(2)
+  local icon = TOAST_ICON[info.label] or ''
+  local chip_hl = 'NvChip' .. TOAST_CHIP[info.label]
+  local inner_w = TOAST_W - 2
+  local title_text = icon ~= '' and (' %s %s '):format(icon, level_title) or (' %s '):format(level_title)
+  if entry.title and entry.title ~= '' then
+    local extra = entry.title
+    local max_extra = inner_w - vim.fn.strdisplaywidth(title_text) - 3
+    if max_extra > 4 then
+      if vim.fn.strdisplaywidth(extra) > max_extra then
+        extra = vim.fn.strcharpart(extra, 0, max_extra - 1) .. '…'
+      end
+      title_text = title_text:sub(1, -2) .. ' · ' .. extra .. ' '
+    end
   end
-  local head = label .. (title and ('  ' .. title) or '')
-  -- Wrap the message to the toast width; past TOAST_ROWS rows the rest is
+  -- Wrap the message to the padded inner width; past TOAST_ROWS rows the rest is
   -- in the notification centre.
   local rows = {}
   for _, l in ipairs(vim.split(entry.msg, '\n', { plain = true })) do
@@ -130,10 +140,10 @@ function NVNotify.toast(entry)
       rows[#rows + 1] = ''
     end
     while l ~= '' do
-      local piece = vim.fn.strcharpart(l, 0, TOAST_W)
-      if vim.fn.strdisplaywidth(l) > TOAST_W then
+      local piece = vim.fn.strcharpart(l, 0, inner_w)
+      if vim.fn.strdisplaywidth(l) > inner_w then
         local cut = piece:match '^(.*)%s'
-        if cut and #cut > TOAST_W / 2 then
+        if cut and #cut > inner_w / 2 then
           piece = cut
         end
       end
@@ -145,22 +155,21 @@ function NVNotify.toast(entry)
     rows[#rows] = nil
   end
   local more = #rows > TOAST_ROWS
-  local lines = { head }
+  local lines = {}
   for i = 1, math.min(#rows, TOAST_ROWS) do
-    lines[#lines + 1] = rows[i]
+    lines[#lines + 1] = ' ' .. rows[i]
+  end
+  if #lines == 0 then
+    lines[1] = ' '
   end
   if more then
-    lines[#lines + 1] = '… more in notifications · SPC ,'
+    lines[#lines + 1] = ' … more in notifications · SPC ,'
   end
   -- One width for every toast, so a stack lines up.
   local width = TOAST_W
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = 'wipe'
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.api.nvim_buf_set_extmark(buf, toast_ns, 0, 0, { end_col = #label, hl_group = 'NvChip' .. TOAST_CHIP[info.label] .. 'Soft' })
-  if entry.title then
-    vim.api.nvim_buf_set_extmark(buf, toast_ns, 0, #label, { end_col = #head, hl_group = 'NvTitle' })
-  end
   if more then
     vim.api.nvim_buf_set_extmark(buf, toast_ns, #lines - 1, 0, { end_col = #lines[#lines], hl_group = 'NvMuted' })
   end
@@ -174,11 +183,13 @@ function NVNotify.toast(entry)
     height = 1,
     style = 'minimal',
     border = 'solid',
+    title = { { title_text, chip_hl } },
+    title_pos = 'center',
     focusable = false,
     zindex = 150,
     noautocmd = true,
   })
-  vim.wo[win].winhighlight = 'Normal:NvRaised,FloatBorder:NvRaisedBorder'
+  vim.wo[win].winhighlight = 'Normal:NvRaised,FloatBorder:NvRaisedBorder,EndOfBuffer:NvRaised'
   vim.api.nvim_win_resize(win, -1, #lines, {})
   local t = { win = win, timer = vim.uv.new_timer() }
   table.insert(toasts, 1, t)

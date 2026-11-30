@@ -1,9 +1,13 @@
--- File preview as an inset float over the editing area.
+-- File & directory preview renderer + inset float over the editing area.
 --
--- The preview is not a layout slot: it is a surface over the content window,
--- inset by a couple of rows and columns with a dimmed backdrop, so it reads as
--- a layer above the file instead of a second editor. It never takes focus and
--- never changes the buffer you are editing.
+-- Shared by two surfaces:
+--   1. The inset float over `content_win` (toggled with `P` in the Fyler tree).
+--   2. The right-hand preview pane in the Miller column explorer (`features/miller.lua`).
+--
+-- Supports text/code (syntax-highlighted, binary-safe), directories (iconized
+-- listing), PNG/JPEG/WebP/GIF/SVG/TIFF/BMP images via `vim.ui.img` (Kitty
+-- graphics protocol, converting non-PNG formats asynchronously via `magick`),
+-- PDF first-page previews via `pdftoppm`, and `.zip`/`.tar.*` archive listings.
 
 NVPreview = {
   enabled = false,
@@ -15,18 +19,38 @@ NVPreview = {
 }
 
 local MAX_LINES = 400
+local PREVIEW_NS = vim.api.nvim_create_namespace 'nvpreview_extmarks'
+local CACHE_DIR = vim.fn.stdpath 'cache' .. '/nvpreview'
+
+local IMAGE_EXTS = {
+  png = 'png',
+  jpg = 'convert',
+  jpeg = 'convert',
+  webp = 'convert',
+  gif = 'convert',
+  svg = 'convert',
+  bmp = 'convert',
+  tif = 'convert',
+  tiff = 'convert',
+}
 
 local function valid(win)
   return win ~= nil and vim.api.nvim_win_is_valid(win)
 end
 
--- ── images ─────────────────────────────────────────────────────────────────
---
--- PNG files preview as the image itself (vim.ui.img: the Kitty graphics
--- protocol, so WezTerm with enable_kitty_graphics, kitty, ghostty). Other
--- terminals, and other formats, show the file's text as before.
+local function format_bytes(n)
+  if n < 1024 then
+    return ('%d B'):format(n)
+  elseif n < 1024 * 1024 then
+    return ('%.1f KB'):format(n / 1024)
+  end
+  return ('%.1f MB'):format(n / (1024 * 1024))
+end
 
-local image = nil ---@type { id: integer, w: integer, h: integer }?
+-- ── images (per-window state) ──────────────────────────────────────────────
+
+local images = {} ---@type table<integer, { id: integer, w: integer, h: integer }>
+local generations = {} ---@type table<integer, integer>
 local image_ok = nil ---@type boolean? terminal support, probed once
 
 ---@return boolean
@@ -52,60 +76,333 @@ local function png_size(data)
   return u32(17), u32(21)
 end
 
-local function hide_image()
-  if image then
-    pcall(vim.ui.img.del, image.id)
-    image = nil
+---@param win WinID?
+function NVPreview.clear_image(win)
+  if not win then
+    return
+  end
+  local img = images[win]
+  if img then
+    pcall(vim.ui.img.del, img.id)
+    images[win] = nil
   end
 end
 
---- Place the image inside the preview window, below its caption line, at
---- the largest size that keeps its aspect (a cell is about twice as tall
---- as it is wide).
-local function place_image()
-  if not (image and valid(NVPreview.win)) then
+--- Place `images[win]` inside `win` below its caption line, preserving aspect.
+---@param win WinID
+---@param zindex? integer
+local function place_image(win, zindex)
+  local img = images[win]
+  if not (img and valid(win)) then
     return
   end
-  -- From the float's config: its screen position is only resolved at the
-  -- next redraw, and a float placed right after opening reads stale.
-  local cfg = vim.api.nvim_win_get_config(NVPreview.win)
-  local base = vim.api.nvim_win_get_position(cfg.win)
-  local pos = { base[1] + cfg.row, base[2] + cfg.col }
-  local W = vim.api.nvim_win_get_width(NVPreview.win)
-  local H = vim.api.nvim_win_get_height(NVPreview.win) - 1
-  local ratio = (image.w / image.h) * 2
+  local cfg = vim.api.nvim_win_get_config(win)
+  local row0, col0
+  if cfg.relative == 'win' and cfg.win and valid(cfg.win) then
+    local base = vim.api.nvim_win_get_position(cfg.win)
+    row0 = base[1] + (type(cfg.row) == 'number' and cfg.row or 0)
+    col0 = base[2] + (type(cfg.col) == 'number' and cfg.col or 0)
+  elseif cfg.relative == 'editor' then
+    row0 = type(cfg.row) == 'number' and cfg.row or 0
+    col0 = type(cfg.col) == 'number' and cfg.col or 0
+  else
+    local pos = vim.api.nvim_win_get_position(win)
+    row0, col0 = pos[1], pos[2]
+  end
+  local border_off = (cfg.border and cfg.border ~= 'none' and cfg.border ~= '') and 1 or 0
+  local W = vim.api.nvim_win_get_width(win)
+  local H = math.max(1, vim.api.nvim_win_get_height(win) - 1)
+  local ratio = (img.w / img.h) * 2
   local w, h = W, math.floor(W / ratio)
   if h > H then
     w, h = math.floor(H * ratio), H
   end
   w, h = math.max(1, w), math.max(1, h)
-  -- Screen rows / cols are 1-based; +1 for the border, +1 for the caption.
-  pcall(vim.ui.img.set, image.id, {
-    row = pos[1] + 3,
-    col = pos[2] + 2 + math.floor((W - w) / 2),
+  pcall(vim.ui.img.set, img.id, {
+    row = row0 + border_off + 2,
+    col = col0 + border_off + 1 + math.floor((W - w) / 2),
     width = w,
     height = h,
-    zindex = 60,
+    zindex = zindex or ((cfg.zindex or 50) + 10),
   })
 end
 
---- Show `data` (PNG bytes) in the preview; false when it cannot be shown.
+---@param win WinID
 ---@param data string
+---@param zindex? integer
 ---@return boolean
-local function show_image(data)
+local function show_image_in(win, data, zindex)
   local pw, ph = png_size(data)
   if not (pw and images_supported()) then
     return false
   end
-  hide_image()
-  local ok, id = pcall(vim.ui.img.set, data, { row = 1, col = 1, width = 1, height = 1, zindex = 60 })
+  NVPreview.clear_image(win)
+  local ok, id = pcall(vim.ui.img.set, data, { row = 1, col = 1, width = 1, height = 1, zindex = zindex or 60 })
   if not ok then
     return false
   end
-  image = { id = id, w = pw, h = ph }
-  place_image()
+  images[win] = { id = id, w = pw, h = ph }
+  place_image(win, zindex)
   return true
 end
+
+-- ── buffer writing helpers ─────────────────────────────────────────────────
+
+local function set_buf_lines(buf, win, lines, ft, highlights)
+  if not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
+  vim.api.nvim_buf_clear_namespace(buf, PREVIEW_NS, 0, -1)
+  -- Clear filetype before replacing lines so plugins like render-markdown
+  -- drop stale extmarks before re-attaching on the new content.
+  vim.bo[buf].filetype = ''
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].filetype = ft or 'text'
+  if valid(win) then
+    vim.wo[win].spell = false
+    vim.wo[win].conceallevel = 2
+    vim.wo[win].concealcursor = 'nvic'
+  end
+  if highlights then
+    for _, h in ipairs(highlights) do
+      pcall(vim.api.nvim_buf_set_extmark, buf, PREVIEW_NS, h[1], h[2], { end_col = h[3], hl_group = h[4] })
+    end
+  end
+end
+
+local function read_binary_head(path)
+  local fd = io.open(path, 'rb')
+  if not fd then
+    return nil
+  end
+  local chunk = fd:read(1024) or ''
+  fd:close()
+  return chunk
+end
+
+local function is_binary(chunk)
+  return chunk ~= nil and chunk:find('\0', 1, true) ~= nil
+end
+
+local function cache_key(path, st)
+  local mtime = st and st.mtime and st.mtime.sec or 0
+  local size = st and st.size or 0
+  return vim.fn.sha256(('%s:%d:%d'):format(path, mtime, size)):sub(1, 20)
+end
+
+local function read_file_bytes(path)
+  local fd = io.open(path, 'rb')
+  if not fd then
+    return nil
+  end
+  local data = fd:read '*a'
+  fd:close()
+  return data
+end
+
+-- ── directory preview ──────────────────────────────────────────────────────
+
+local function render_directory(buf, win, path)
+  local entries = {}
+  local iter = vim.fs.dir(path)
+  if not iter then
+    set_buf_lines(buf, win, { '  (unreadable directory)' }, 'nvpreview_dir')
+    return
+  end
+  for name, ftype in iter do
+    entries[#entries + 1] = { name = name, is_dir = ftype == 'directory' }
+  end
+  table.sort(entries, function(a, b)
+    if a.is_dir ~= b.is_dir then
+      return a.is_dir
+    end
+    return a.name:lower() < b.name:lower()
+  end)
+
+  if #entries == 0 then
+    set_buf_lines(buf, win, { '  (empty directory)' }, 'nvpreview_dir')
+    return
+  end
+
+  local ok_icons, mini_icons = pcall(require, 'mini.icons')
+  local lines, hls = {}, {}
+  local limit = math.min(#entries, MAX_LINES)
+  for i = 1, limit do
+    local e = entries[i]
+    local icon, hl = e.is_dir and '󰉋' or '󰈔', e.is_dir and 'Directory' or 'Normal'
+    if ok_icons then
+      local ic, ihl = mini_icons.get(e.is_dir and 'directory' or 'file', e.name)
+      if ic then
+        icon, hl = ic, ihl or hl
+      end
+    end
+    local suffix = e.is_dir and '/' or ''
+    local line = (' %s  %s%s'):format(icon, e.name, suffix)
+    lines[#lines + 1] = line
+    local row = #lines - 1
+    -- Include 1 trailing space in the icon hl so Nerd Font PUA glyphs expand to 2 cells.
+    hls[#hls + 1] = { row, 1, 1 + #icon + 1, hl }
+    if e.is_dir then
+      hls[#hls + 1] = { row, 3 + #icon, #line, 'Directory' }
+    end
+  end
+  if #entries > limit then
+    lines[#lines + 1] = ('  … (%d more entries)'):format(#entries - limit)
+  end
+  set_buf_lines(buf, win, lines, 'nvpreview_dir', hls)
+end
+
+-- ── archive preview ────────────────────────────────────────────────────────
+
+local function archive_cmd(path)
+  local lower = path:lower()
+  if lower:match '%.zip$' and vim.fn.executable 'unzip' == 1 then
+    return { 'unzip', '-l', path }
+  elseif (lower:match '%.tar$' or lower:match '%.tar%.%w+$' or lower:match '%.tgz$') and vim.fn.executable 'tar' == 1 then
+    return { 'tar', '-tf', path }
+  end
+  return nil
+end
+
+-- ── shared renderer ────────────────────────────────────────────────────────
+
+--- Render `path` (file or directory) into `buf`/`win`.
+---@param buf BufID
+---@param win WinID
+---@param path string
+---@param opts? { zindex?: integer }
+function NVPreview.render_into(buf, win, path, opts)
+  if not (vim.api.nvim_buf_is_valid(buf) and valid(win)) then
+    return false
+  end
+  generations[win] = (generations[win] or 0) + 1
+  local gen = generations[win]
+  NVPreview.clear_image(win)
+
+  local st = vim.uv.fs_stat(path)
+  if not st then
+    set_buf_lines(buf, win, { '  (not found)' }, 'text')
+    return false
+  end
+
+  if st.type == 'directory' then
+    render_directory(buf, win, path)
+    return true
+  end
+
+  local ext = (path:match '%.([^./]+)$' or ''):lower()
+  local zindex = opts and opts.zindex
+
+  -- 1. Direct PNG image
+  if IMAGE_EXTS[ext] == 'png' then
+    local data = read_file_bytes(path)
+    if data then
+      local shown = show_image_in(win, data, zindex)
+      local pw, ph = png_size(data)
+      local lines = { pw and ('  %d × %d px · %s'):format(pw, ph, format_bytes(#data)) or '  not a PNG file' }
+      if not shown and pw then
+        lines[#lines + 1] = ''
+        lines[#lines + 1] = '  Images need a terminal with the Kitty graphics protocol.'
+      end
+      set_buf_lines(buf, win, lines, 'nvpreview_image')
+      return true
+    end
+  end
+
+  -- 2. Convertible images (JPEG/WebP/GIF/SVG/BMP/TIFF) & PDFs → cached PNG
+  local is_pdf = ext == 'pdf' and vim.fn.executable 'pdftoppm' == 1
+  local is_conv_img = IMAGE_EXTS[ext] == 'convert' and vim.fn.executable 'magick' == 1
+  if (is_pdf or is_conv_img) and images_supported() then
+    vim.fn.mkdir(CACHE_DIR, 'p')
+    local key = cache_key(path, st)
+    local cached_png = CACHE_DIR .. '/' .. key .. '.png'
+    local function display_cached()
+      if generations[win] ~= gen or not (valid(win) and vim.api.nvim_buf_is_valid(buf)) then
+        return
+      end
+      local data = read_file_bytes(cached_png)
+      if not data then
+        set_buf_lines(buf, win, { ('  %s · %s'):format(ext:upper(), format_bytes(st.size)) }, 'nvpreview_image')
+        return
+      end
+      local shown = show_image_in(win, data, zindex)
+      local pw, ph = png_size(data)
+      local label = is_pdf and 'PDF page 1' or ext:upper()
+      local lines = { pw and ('  %s · %d × %d px · %s'):format(label, pw, ph, format_bytes(st.size)) or ('  ' .. label) }
+      if not shown then
+        lines[#lines + 1] = '  (image rendering unavailable)'
+      end
+      set_buf_lines(buf, win, lines, 'nvpreview_image')
+    end
+
+    if vim.uv.fs_stat(cached_png) then
+      display_cached()
+      return true
+    end
+
+    set_buf_lines(buf, win, { ('  Rendering %s preview…'):format(ext:upper()) }, 'nvpreview_image')
+    local cmd = is_pdf
+        and { 'pdftoppm', '-png', '-singlefile', '-f', '1', '-l', '1', '-scale-to', '1200', path, CACHE_DIR .. '/' .. key }
+      or { 'magick', path .. '[0]', '-auto-orient', '-thumbnail', '1200x1200>', 'png:' .. cached_png }
+    vim.system(cmd, { text = true }, vim.schedule_wrap(function()
+      display_cached()
+    end))
+    return true
+  end
+
+  -- 3. Archives (.zip, .tar.*)
+  local acmd = archive_cmd(path)
+  if acmd then
+    set_buf_lines(buf, win, { ('  Reading archive (%s)…'):format(format_bytes(st.size)) }, 'nvpreview_dir')
+    vim.system(acmd, { text = true }, vim.schedule_wrap(function(res)
+      if generations[win] ~= gen or not (valid(win) and vim.api.nvim_buf_is_valid(buf)) then
+        return
+      end
+      local out = vim.split(res.stdout or '', '\n', { plain = true })
+      if #out > MAX_LINES then
+        local trimmed = { unpack(out, 1, MAX_LINES) }
+        trimmed[#trimmed + 1] = ('  … (%d more lines)'):format(#out - MAX_LINES)
+        out = trimmed
+      end
+      set_buf_lines(buf, win, #out > 0 and out or { '  (empty archive)' }, 'text')
+    end))
+    return true
+  end
+
+  -- 4. Binary check
+  local head = read_binary_head(path)
+  if is_binary(head) then
+    set_buf_lines(buf, win, {
+      ('  Binary file · %s'):format(format_bytes(st.size)),
+      '',
+      '  ' .. vim.fn.fnamemodify(path, ':~:.'),
+    }, 'text')
+    return true
+  end
+
+  -- 5. Text / code
+  local ok, lines = pcall(vim.fn.readfile, path, '', MAX_LINES + 1)
+  if not ok or not lines then
+    set_buf_lines(buf, win, { '  (unreadable file)' }, 'text')
+    return false
+  end
+  if #lines > MAX_LINES then
+    lines[MAX_LINES + 1] = ('… truncated at %d lines (%s)'):format(MAX_LINES, format_bytes(st.size))
+  end
+  local ft = vim.filetype.match { filename = path } or 'text'
+  set_buf_lines(buf, win, lines, ft)
+  pcall(vim.treesitter.start, buf)
+  if ft == 'markdown' then
+    vim.api.nvim_win_call(win, function()
+      pcall(vim.api.nvim_exec_autocmds, 'BufWinEnter', { buffer = buf })
+    end)
+  end
+  return true
+end
+
+-- ── inset float over content_win (used by left tree sidebar) ───────────────
 
 ---@return boolean
 function NVPreview.is_open()
@@ -113,34 +410,33 @@ function NVPreview.is_open()
 end
 
 function NVPreview.hide()
-  hide_image()
+  if NVPreview.win then
+    NVPreview.clear_image(NVPreview.win)
+  end
   if valid(NVPreview.win) then
     pcall(vim.api.nvim_win_close, NVPreview.win, true)
   end
   if valid(NVPreview.backdrop) then
     pcall(vim.api.nvim_win_close, NVPreview.backdrop, true)
   end
-  if NVPreview.backdrop_buf and vim.api.nvim_buf_is_valid(NVPreview.backdrop_buf) then
-    pcall(vim.api.nvim_buf_delete, NVPreview.backdrop_buf, { force = true })
-  end
-  NVPreview.buf = nil
   NVPreview.win = nil
+  NVPreview.buf = nil
   NVPreview.backdrop = nil
   NVPreview.backdrop_buf = nil
   NVPreview.path = nil
 end
 
 ---@param target WinID
----@return { row: integer, col: integer, width: integer, height: integer }
 local function geometry(target)
   local w = vim.api.nvim_win_get_width(target)
   local h = vim.api.nvim_win_get_height(target)
-  local height = math.max(3, math.min(24, h - 4))
+  local pad_x = math.min(4, math.max(1, math.floor(w * 0.04)))
+  local pad_y = math.min(2, math.max(1, math.floor(h * 0.04)))
   return {
-    row = math.max(0, math.floor((h - height) / 2)),
-    col = math.max(0, math.floor((w - (w - 4)) / 2)),
-    width = math.max(20, w - 4),
-    height = height,
+    row = pad_y,
+    col = pad_x,
+    width = math.max(20, w - pad_x * 2 - 2),
+    height = math.max(8, h - pad_y * 2 - 2),
   }
 end
 
@@ -149,22 +445,18 @@ local function draw(target)
   local geo = geometry(target)
 
   if not valid(NVPreview.win) then
-    -- A previous float may have been closed by the user; never stack a second
-    -- backdrop or a second preview window.
-    if valid(NVPreview.backdrop) then
-      pcall(vim.api.nvim_win_close, NVPreview.backdrop, true)
-    end
-    local backdrop_buf = vim.api.nvim_create_buf(false, true)
-    NVPreview.backdrop_buf = backdrop_buf
-    NVPreview.backdrop = vim.api.nvim_open_win(backdrop_buf, false, {
+    local dim = vim.api.nvim_create_buf(false, true)
+    vim.bo[dim].bufhidden = 'wipe'
+    NVPreview.backdrop_buf = dim
+    NVPreview.backdrop = vim.api.nvim_open_win(dim, false, {
       relative = 'win',
       win = target,
       row = 0,
       col = 0,
       width = vim.api.nvim_win_get_width(target),
       height = vim.api.nvim_win_get_height(target),
-      style = 'minimal',
       focusable = false,
+      style = 'minimal',
       border = 'none',
       zindex = 40,
     })
@@ -177,7 +469,6 @@ local function draw(target)
     vim.bo[buf].swapfile = false
     NVPreview.buf = buf
 
-    -- Close it even if the mouse focuses it; window navigation skips it.
     vim.keymap.set('n', 'q', NVPreview.hide, { buffer = buf, nowait = true })
     vim.keymap.set('n', '<Esc>', NVPreview.hide, { buffer = buf, nowait = true })
 
@@ -219,14 +510,14 @@ local function draw(target)
   end
 end
 
---- Show `path` in the preview. No-op while preview is disabled.
+--- Show `path` in the inset preview float. No-op while preview is disabled.
 ---@param path string
 ---@return boolean
 function NVPreview.show(path)
   if not NVPreview.enabled or type(path) ~= 'string' or path == '' then
     return false
   end
-  if vim.fn.filereadable(path) == 0 then
+  if not vim.uv.fs_stat(path) then
     NVPreview.hide()
     return false
   end
@@ -236,47 +527,14 @@ function NVPreview.show(path)
     return false
   end
 
-  -- A PNG shows as the image when the terminal can draw it.
-  local picture
-  if path:lower():match '%.png$' then
-    local fd = io.open(path, 'rb')
-    picture = fd and fd:read '*a'
-    if fd then
-      fd:close()
-    end
-  end
-
-  local lines
-  if not picture then
-    local ok
-    ok, lines = pcall(vim.fn.readfile, path, '', MAX_LINES)
-    if not ok then
-      return false
-    end
-  end
-
   draw(target)
-  hide_image()
-  local buf = NVPreview.buf
-  local shown = picture and show_image(picture)
-  if picture then
-    local pw, ph = png_size(picture)
-    lines = { pw and ('  %d × %d px · %.1f KB'):format(pw, ph, #picture / 1024) or '  not a PNG file' }
-    if not shown and pw then
-      lines[#lines + 1] = ''
-      lines[#lines + 1] = '  Images need a terminal with the Kitty graphics protocol.'
-    end
-  end
-  vim.bo[buf].modifiable = true
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.bo[buf].modifiable = false
-  vim.bo[buf].filetype = shown and 'nvpreview_image' or (vim.filetype.match { filename = path } or 'text')
+  NVPreview.render_into(NVPreview.buf, NVPreview.win, path, { zindex = 60 })
   NVPreview.path = path
 
   pcall(vim.api.nvim_win_set_config, NVPreview.win, {
     relative = 'win',
     win = target,
-    title = (' %s '):format(vim.fn.fnamemodify(path, ':~:.')),
+    title = { { (' %s '):format(vim.fn.fnamemodify(path, ':~:.')), 'NvPopupTitle' } },
     title_pos = 'center',
   })
   return true
@@ -288,7 +546,7 @@ function NVPreview.from_cursor()
     return
   end
   local entry, dir = require('features.layout.providers').explorer_entry()
-  if not entry or entry.type ~= 'file' then
+  if not entry then
     NVPreview.hide()
     return
   end
@@ -308,13 +566,11 @@ function NVPreview.toggle()
   else
     NVPreview.hide()
   end
-  NVMessages.info(NVPreview.enabled and 'Preview on' or 'Preview off')
+  NVMessages.debug(NVPreview.enabled and 'Preview on' or 'Preview off')
   return NVPreview.enabled
 end
 
 function NVPreview.setup()
-  -- The float is anchored to the content window; a resize or a different tab
-  -- would leave it in the wrong place.
   local group = vim.api.nvim_create_augroup('NV preview', { clear = true })
   vim.api.nvim_create_autocmd({ 'VimResized', 'WinResized' }, {
     group = group,
@@ -323,7 +579,7 @@ function NVPreview.setup()
         local target = NVSlots and NVSlots.content_win and NVSlots.content_win()
         if target then
           draw(target)
-          place_image()
+          place_image(NVPreview.win, 60)
         end
       end
     end,
@@ -336,7 +592,6 @@ function NVPreview.setup()
       end
     end,
   })
-
   vim.api.nvim_create_autocmd({ 'TabLeave', 'BufLeave' }, {
     group = group,
     callback = function()

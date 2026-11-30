@@ -42,13 +42,13 @@ end
 
 --- Buffers whose unsaved changes mean lost work: files (`buftype` empty or
 --- `acwrite` with a name). Panel, prompt, terminal, tree and scratch buffers
---- are never "unsaved changes"; oil buffers confirm their own edits.
+--- are never "unsaved changes"; canola buffers confirm their own edits.
 local function needs_review(buf)
   if not (vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].modified) then
     return false
   end
   local bt = vim.bo[buf].buftype
-  if vim.b[buf].nv_slot ~= nil or vim.bo[buf].filetype == 'oil' then
+  if vim.b[buf].nv_slot ~= nil or vim.bo[buf].filetype == 'canola' then
     return false
   end
   return bt == '' or (bt == 'acwrite' and vim.api.nvim_buf_get_name(buf) ~= '')
@@ -355,6 +355,11 @@ function NVQuit.restart()
     local file = NVSession.save_restart()
     NVEnv.restarting = true
     -- `restart!`: no native session; the snapshot above is the whole state.
+    -- Guard against poisoned winwidth < winminwidth before Neovim's :restart
+    -- writes its temporary session script.
+    if vim.o.winwidth < vim.o.winminwidth then
+      vim.o.winwidth = math.max(20, vim.o.winminwidth)
+    end
     local command = NVCompat.restart .. ' lua require("editor.session").restore_restart(' .. string.format('%q', file) .. ')'
     vim.env.NVIM_RESTART_SNAPSHOT = file
     local ok, err = pcall(vim.cmd, command)

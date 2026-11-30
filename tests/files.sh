@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Headless checks for Phase 2 file navigation: nvim-tree in left slot,
+# Miller full-screen temporary tab (<C-h>/<C-l>, 20/30/50 split, staging),
+# and shared NVPreview.
+set -euo pipefail
+
+tmp=$(mktemp -d /tmp/nv-files.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+
+mkdir -p "$tmp/work/sub/deep" "$tmp/work/other"
+printf 'hello world\n' >"$tmp/work/alpha.txt"
+printf 'nested target\n' >"$tmp/work/sub/deep/needle.lua"
+printf 'other file\n' >"$tmp/work/other/beta.txt"
+printf '\x00\x01\x02binary' >"$tmp/work/blob.bin"
+
+export XDG_STATE_HOME="$tmp/state"
+cd "$tmp/work"
+
+probe=$(cat <<'LUA'
+vim.o.columns, vim.o.lines = 160, 45
+local out = {}
+local function add(s) out[#out + 1] = s end
+local function wait(ms) vim.wait(ms or 300) end
+
+vim.cmd 'edit alpha.txt'
+wait(600)
+
+-- 1. nvim-tree in left slot
+local left_win = NVSlots.win 'left'
+local left_ft = left_win and vim.bo[vim.api.nvim_win_get_buf(left_win)].filetype or ''
+add('tree slot=' .. tostring(left_ft == 'NvimTree'))
+
+-- 2. Shared preview renderer (directory, binary)
+local pbuf = vim.api.nvim_create_buf(false, true)
+local pwin = vim.api.nvim_get_current_win()
+NVPreview.render_into(pbuf, pwin, vim.fn.getcwd() .. '/sub')
+local dir_text = table.concat(vim.api.nvim_buf_get_lines(pbuf, 0, -1, false), '\n')
+add('preview dir=' .. tostring(dir_text:find('deep', 1, true) ~= nil))
+NVPreview.render_into(pbuf, pwin, vim.fn.getcwd() .. '/blob.bin')
+local bin_text = table.concat(vim.api.nvim_buf_get_lines(pbuf, 0, -1, false), '\n')
+add('preview bin=' .. tostring(bin_text:find('Binary file', 1, true) ~= nil))
+pcall(vim.api.nvim_buf_delete, pbuf, { force = true })
+
+-- 3. Miller temporary tab: open, registered in NVTabs, 3 splits, <C-l> on file is no-op, <C-l> on dir enters, staging copy, <C-h> returns
+NVMiller.open(vim.fn.getcwd())
+wait(500)
+add('miller open=' .. tostring(NVMiller.is_open() and NVTabs.is_temporary()))
+local tab_wins = vim.api.nvim_tabpage_list_wins(0)
+add('miller splits=' .. tostring(#tab_wins == 3))
+local center_buf = vim.api.nvim_get_current_buf()
+add('miller ft=' .. vim.bo[center_buf].filetype)
+add('miller winbar=' .. tostring(vim.wo[vim.api.nvim_get_current_win()].winbar ~= ''))
+
+-- <C-s> must not open a 4th split
+vim.api.nvim_feedkeys(vim.keycode '<C-s>', 'x', false)
+wait(200)
+add('miller ctrl_s no split=' .. tostring(#vim.api.nvim_tabpage_list_wins(0) == 3))
+
+local canola = require 'canola'
+local dir0 = canola.get_current_dir(center_buf)
+for i = 1, vim.api.nvim_buf_line_count(center_buf) do
+  local e = canola.get_entry_on_line(center_buf, i)
+  if e and e.name == 'alpha.txt' then
+    vim.api.nvim_win_set_cursor(0, { i, 0 })
+    break
+  end
+end
+vim.api.nvim_feedkeys(vim.keycode '<C-l>', 'x', false)
+wait(300)
+add('miller file ctrl_l noop=' .. tostring(canola.get_current_dir(vim.api.nvim_get_current_buf()) == dir0))
+
+vim.api.nvim_feedkeys('gy', 'x', false)
+wait(100)
+for i = 1, vim.api.nvim_buf_line_count(center_buf) do
+  local e = canola.get_entry_on_line(center_buf, i)
+  if e and e.name == 'sub' then
+    vim.api.nvim_win_set_cursor(0, { i, 0 })
+    break
+  end
+end
+vim.api.nvim_feedkeys(vim.keycode '<C-l>', 'x', false)
+wait(500)
+local dir_sub = canola.get_current_dir(vim.api.nvim_get_current_buf()) or ''
+add('miller enter dir=' .. tostring(dir_sub:match '/sub/?$' ~= nil))
+
+vim.api.nvim_feedkeys('gp', 'x', false)
+wait(400)
+add('miller stage copy=' .. tostring(vim.uv.fs_stat(vim.fn.getcwd() .. '/sub/alpha.txt') ~= nil))
+
+vim.api.nvim_feedkeys(vim.keycode '<C-h>', 'x', false)
+wait(500)
+local dir_back = canola.get_current_dir(vim.api.nvim_get_current_buf()) or ''
+add('miller parent=' .. tostring(dir_back == dir0))
+
+-- Miller virtual tabs (gt creates 2nd tab, gT closes it)
+vim.api.nvim_feedkeys('gt', 'x', false)
+wait(400)
+add('miller tabs2=' .. tostring(NVMiller.tab_count() == 2))
+vim.api.nvim_feedkeys('gT', 'x', false)
+wait(400)
+add('miller tabs1=' .. tostring(NVMiller.tab_count() == 1))
+
+-- <A-e> toggles closed and back open
+NVMiller.toggle()
+wait(200)
+add('miller closed=' .. tostring(not NVMiller.is_open() and not NVTabs.is_temporary()))
+NVMiller.toggle()
+wait(400)
+add('miller reopened=' .. tostring(NVMiller.is_open()))
+NVMiller.close()
+wait(200)
+
+pcall(vim.cmd, 'silent! messages clear')
+io.write('\n' .. table.concat(out, '\n') .. '\n')
+LUA
+)
+
+got=$(nvim --headless "+lua $probe" +qa! 2>&1)
+printf '%s\n' "$got"
+
+fail=0
+check() { if ! grep -qx -- "$1" <<<"$got"; then printf 'FAIL: missing %s\n' "$1"; fail=1; fi; }
+check 'tree slot=true'
+check 'preview dir=true'
+check 'preview bin=true'
+check 'miller open=true'
+check 'miller splits=true'
+check 'miller ft=canola'
+check 'miller winbar=true'
+check 'miller ctrl_s no split=true'
+check 'miller file ctrl_l noop=true'
+check 'miller enter dir=true'
+check 'miller stage copy=true'
+check 'miller parent=true'
+check 'miller tabs2=true'
+check 'miller tabs1=true'
+check 'miller closed=true'
+check 'miller reopened=true'
+
+[ "$fail" = 0 ] && echo 'files: pass' || { echo 'files: FAIL'; exit 1; }

@@ -385,7 +385,7 @@ end
 ---@return table|nil entry, string|nil dir
 function M.explorer_entry()
   local win = NVSlots.win 'left'
-  if not win then
+  if not win or not vim.api.nvim_win_is_valid(win) then
     return nil, nil
   end
   local ok, api = pcall(require, 'nvim-tree.api')
