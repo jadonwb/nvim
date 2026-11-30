@@ -86,7 +86,7 @@ local SPECIAL = {
   nvnotify = ' Notifications ',
   nvprompt = ' Prompt ',
   nvcheatsheet = ' Cheatsheet ',
-  oil = ' Directory ',
+  canola = ' Directory ',
   NvimTree = ' Explorer ',
   snacks_picker_input = ' Picker ',
   snacks_picker_list = ' Picker ',
@@ -235,6 +235,15 @@ return {
         {
           file_component,
           padding = { left = 0, right = 0 },
+        },
+        {
+          function()
+            return NVMiller and NVMiller.tabs_statusline and NVMiller.tabs_statusline() or ''
+          end,
+          cond = function()
+            return NVMiller and NVMiller.is_open and NVMiller.is_open() and NVMiller.tab_count() > 1
+          end,
+          padding = { left = 2, right = 0 },
         },
         {
           'diagnostics',

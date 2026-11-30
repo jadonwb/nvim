@@ -41,6 +41,14 @@ return {
       end, 'Toggle preview')
       map('f', api.live_filter.start, 'Filter')
       map('F', api.live_filter.clear, 'Clear filter')
+      map('<A-e>', function()
+        local node = api.tree.get_node_under_cursor()
+        local dir = vim.fn.getcwd()
+        if node and node.absolute_path then
+          dir = (node.type == 'directory' or node.nodes) and node.absolute_path or vim.fs.dirname(node.absolute_path)
+        end
+        NVMiller.open(dir)
+      end, 'Open in Miller view')
       -- Delete asks in the same button dialog as the unsaved-changes review.
       -- nvim-tree's own confirmation is a y/N text input (vim.ui.input); turn
       -- it off for this one call so it does not ask twice. Other entry points

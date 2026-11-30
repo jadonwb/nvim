@@ -63,12 +63,14 @@ function M.setup()
     NVTerminals.setup()
   end
 
+  require 'features.ui.window'
   require 'editor.help'
   NVHelp.setup()
   require 'features.lsp.progress'(NVMessages)
   require 'features.lsp.ui'
   require('features.quickfix').setup()
   require('features.preview').setup()
+  require('features.miller').setup()
   require('features.compare').setup()
   require('features.cheatsheet').setup()
   if profile.wants 'format' then

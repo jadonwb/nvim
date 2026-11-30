@@ -91,6 +91,7 @@ vim.opt.splitright = true
 vim.opt.splitbelow = true
 vim.opt.splitkeep = 'screen'
 
+vim.opt.winwidth = 20
 vim.opt.winminwidth = 5
 
 vim.opt.inccommand = 'nosplit'

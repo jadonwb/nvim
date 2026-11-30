@@ -93,7 +93,9 @@ conditions and contain integration hooks for the plugins they configure.
 | `quickfix.lua`                                     | the quickfix list: producers, navigation ([quickfix](quickfix.md))                        |
 | `extras.lua`                                       | language extras dashboard                                                                 |
 | `extras_runtime.lua`                               | tool/parser installation and live tooling updates                                         |
-| `preview.lua`                                      | inset file preview float                                                                  |
+| `preview.lua`                                      | shared file/dir/image/PDF/archive preview renderer + inset float                          |
+| `miller.lua`                                       | native 3-column Miller file explorer tab over `canola.nvim` + staging                     |
+| `files/filter.lua`                                 | Yazi-style floating live filter popup                                                     |
 | `compare.lua`                                      | two-column file / man compare                                                             |
 | `cheatsheet.lua`                                   | keymap cheatsheet                                                                         |
 
@@ -105,7 +107,7 @@ conditions and contain integration hooks for the plugins they configure.
 | `theme.lua`      | Omarchy-generated colourscheme symlink                                          |
 | `ui/`            | arrowlake, volt, lualine, which-key, mini.icons, mini.hipatterns, todo-comments |
 | `editing/`       | blink.cmp, mini.ai, mini.surround, nvim-spider, ts-comments, guess-indent, ufo, winshift |
-| `files/`         | nvim-tree, oil, yazi, fff, chezmoi, grug-far                                    |
+| `files/`         | nvim-tree, canola, fff, chezmoi, grug-far                                       |
 | `snacks/`        | snacks core, picker, dashboard, lazygit                                         |
 | `git/`           | gitsigns, diffview                                                              |
 | `lsp/`           | lspconfig, mason, conform, nvim-lint, treesitter, lazydev                       |

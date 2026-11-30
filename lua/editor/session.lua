@@ -114,6 +114,9 @@ end
 
 -- Both workspace saves and restart snapshots go through this single writer.
 local function write_snapshot(file, restart)
+  if NVTabs and NVTabs.close_all_temporary then
+    NVTabs.close_all_temporary()
+  end
   NVBuffers.prune_arguments()
   local data = capture(restart)
   local options, hidden = vim.o.sessionoptions, {}
