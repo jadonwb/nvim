@@ -11,9 +11,6 @@ return {
     return require('config.profile').wants 'picker'
   end,
   opts = function()
-    -- mini.icons is the single icon source; it stands in for devicons.
-    require('mini.icons').mock_nvim_web_devicons()
-
     local function on_attach(buf)
       local api = require 'nvim-tree.api'
       api.config.mappings.default_on_attach(buf)

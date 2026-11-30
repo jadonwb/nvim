@@ -56,8 +56,11 @@ vim.api.nvim_create_autocmd('FileType', {
   callback = function(event)
     vim.bo[event.buf].buflisted = false
     vim.schedule(function()
+      if not vim.api.nvim_buf_is_valid(event.buf) then
+        return
+      end
       vim.keymap.set('n', 'q', function()
-        vim.cmd 'close'
+        pcall(vim.cmd, 'close')
         pcall(vim.api.nvim_buf_delete, event.buf, { force = true })
       end, { buffer = event.buf, silent = true, desc = 'Quit buffer' })
     end)
@@ -104,6 +107,7 @@ vim.api.nvim_create_autocmd('BufWritePre', {
 })
 
 vim.api.nvim_create_autocmd('FileType', {
+  group = vim.api.nvim_create_augroup('NV markdown_opts', { clear = true }),
   pattern = { 'markdown' },
   callback = function()
     vim.opt_local.wrap = false
@@ -113,21 +117,9 @@ vim.api.nvim_create_autocmd('FileType', {
 })
 
 vim.api.nvim_create_autocmd('FileType', {
+  group = vim.api.nvim_create_augroup('NV gitcommit_opts', { clear = true }),
   pattern = { 'gitcommit' },
   callback = function()
     vim.b.completion = false
-  end,
-})
-
--- Project-local config. Replaces LazyVim's root detector: the nearest ancestor
--- holding a .git entry or a lua/ directory, falling back to the buffer's cwd.
-vim.api.nvim_create_autocmd('BufReadPre', {
-  group = vim.api.nvim_create_augroup('NV project_config', { clear = true }),
-  callback = function(event)
-    local root = vim.fs.root(event.buf, { '.git', 'lua' })
-    local cfg = root and (root .. '/.nvim.lua') or nil
-    if cfg and vim.fn.filereadable(cfg) == 1 then
-      dofile(cfg)
-    end
   end,
 })

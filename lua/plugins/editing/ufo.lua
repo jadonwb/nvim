@@ -1,4 +1,4 @@
-NVUfo = {
+local NVUfo = {
   'kevinhwang91/nvim-ufo',
   event = 'VeryLazy',
   cond = function()

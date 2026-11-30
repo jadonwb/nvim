@@ -1,4 +1,4 @@
-NVGitsigns = {
+local NVGitsigns = {
   'lewis6991/gitsigns.nvim',
   event = { 'BufReadPre', 'BufNewFile' },
   opts = {
@@ -38,7 +38,8 @@ NVGitsigns = {
       end
       local function nav(dir)
         return function()
-          if not pcall(has_hunks) or not has_hunks() then
+          local ok, any = pcall(has_hunks)
+          if not ok or not any then
             return NVMessages.info 'No hunks in this file'
           end
           gs.nav_hunk(dir, { target = 'all' })

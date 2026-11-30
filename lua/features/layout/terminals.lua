@@ -209,10 +209,25 @@ local function content_show(buf)
   if t then
     t.home = 'content'
     NVTerminals.current.content = buf
-    vim.wo[win].winbar = ('%%#NvTitle# %s %s %%#NvMuted#  %%#NvKey# q %%#NvMuted# back  %%#NvKey# SPC tt %%#NvMuted# terminals'):format(
-      '\u{f018d}',
-      NVTerminals.title(t):gsub('%%', '%%%%')
-    )
+    if NVUi and NVUi.winbar then
+      NVUi.winbar(win, {
+        icon = '\u{f018d}',
+        title = NVTerminals.title(t),
+        hints = { { 'q', 'back' }, { 'SPC tt', 'terminals' } },
+      })
+    end
+    vim.w[win].nv_term_bar = true
+    vim.api.nvim_create_autocmd('BufWinLeave', {
+      group = vim.api.nvim_create_augroup('NV term_content_bar_' .. buf, { clear = true }),
+      buffer = buf,
+      callback = function()
+        local cur = vim.api.nvim_get_current_win()
+        if vim.api.nvim_win_is_valid(cur) and vim.w[cur].nv_term_bar then
+          vim.w[cur].nv_term_bar = nil
+          pcall(vim.api.nvim_set_option_value, 'winbar', '', { win = cur })
+        end
+      end,
+    })
   end
   -- `q` in normal mode goes back to the file this window showed.
   vim.keymap.set('n', 'q', function()
@@ -237,7 +252,7 @@ function NVTerminals.provider(win, slot)
   vim.wo[win].number = false
   vim.wo[win].relativenumber = false
   vim.wo[win].signcolumn = 'no'
-  vim.wo[win].winhighlight = 'Normal:NvPanel,NormalNC:NvPanel,WinBar:NvTabStrip,WinBarNC:NvTabStrip'
+  vim.wo[win].winhighlight = 'Normal:NvPanel,NormalNC:NvPanel,EndOfBuffer:NvPanelBorder,SignColumn:NvPanel,WinBar:NvTabStrip,WinBarNC:NvTabStrip'
   return true
 end
 

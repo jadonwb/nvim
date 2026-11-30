@@ -10,9 +10,6 @@ vim.g.deprecation_warnings = false
 -- Global settings that snacks reads on load.
 vim.g.snacks_animate = true
 
-require('config.remote_clipboard').setup()
-
--- FIXME: make sure now that I match reference config with layout manager, these options don't break anything / revisit these
 vim.opt.termguicolors = true
 
 vim.opt.number = true
@@ -70,9 +67,10 @@ vim.opt.fillchars:append {
   foldsep = ' ',
 }
 
--- Sync with the system clipboard, except over SSH where OSC 52 must be left to
--- the terminal.
+-- Sync with the system clipboard, except over SSH where remote_clipboard
+-- configures OSC 52 / tmux clipboard syncing below.
 vim.opt.clipboard = vim.env.SSH_CONNECTION and '' or 'unnamedplus'
+require('config.remote_clipboard').setup()
 
 -- Indent folds as the default, with a blank fold text so the first line shows.
 vim.opt.foldmethod = 'indent'

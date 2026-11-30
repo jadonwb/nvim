@@ -290,7 +290,10 @@ function NVQuit.close_current(opts)
   -- panels never delete buffers or close the editor.
   local slot = NVSlots and NVSlots.slot_of_win and NVSlots.slot_of_win(vim.api.nvim_get_current_win())
   if slot then
-    vim.api.nvim_set_current_win(NVSlots.content_win())
+    local content = NVSlots.content_win()
+    if content and vim.api.nvim_win_is_valid(content) then
+      vim.api.nvim_set_current_win(content)
+    end
     NVSlots.hide(slot)
     return
   end

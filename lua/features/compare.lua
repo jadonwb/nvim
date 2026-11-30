@@ -29,13 +29,14 @@ end
 
 --- The shared top strip: icon, what this side shows, keys right-aligned.
 local function bar(win, icon)
-  local name = name_of(win):gsub('%%', '%%%%')
-  pcall(
-    vim.api.nvim_set_option_value,
-    'winbar',
-    ('%%#NvTabStrip# %%#NvIcon#%s %%#NvTabActive#Compare%%#NvTabStrip#  %%#NvDim#%s%%=%%#NvKey# M-w %%#NvMuted# close '):format(icon, name),
-    { win = win }
-  )
+  if NVUi and NVUi.winbar then
+    NVUi.winbar(win, {
+      icon = icon,
+      title = 'Compare',
+      subtitle = name_of(win),
+      hints = { { 'M-w', 'close' } },
+    })
+  end
 end
 
 --- New compare tab showing the current buffer; returns its window.
@@ -140,6 +141,15 @@ function NVCompare.close(tab)
 end
 
 function NVCompare.setup()
+  if NVTabs and NVTabs.register_type then
+    NVTabs.register_type {
+      name = 'compare',
+      is_temporary = true,
+      is_match = is_compare,
+      close_hook = NVCompare.close,
+      user_close_hook = NVCompare.close,
+    }
+  end
   -- <M-w> in a compare view closes the view, not a buffer.
   if NVClose and NVClose.register then
     NVClose.register('compare', function()

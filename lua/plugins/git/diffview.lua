@@ -19,6 +19,9 @@ local pending_difftool_dir
 local difftool_bufs = setmetatable({}, { __mode = 'k' })
 
 function NVDiffview.is_diffview_tab(tabid)
+  if not package.loaded['diffview.lib'] then
+    return false
+  end
   local ok, dv = pcall(require, 'diffview.lib')
   if not ok or not dv.views then
     return false
@@ -194,6 +197,9 @@ function NVDiffview.setup()
 end
 
 function dv_fn.current_diff()
+  if not package.loaded['diffview.lib'] then
+    return nil
+  end
   local ok, dv = pcall(require, 'diffview.lib')
   if not ok then
     return nil

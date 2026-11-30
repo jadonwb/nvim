@@ -212,19 +212,6 @@ function NVNotify.setup()
   K.map { '<leader>,', 'Notification centre', NVNotify.open, mode = { 'n', 'i', 'v' } }
 end
 
-function NVNotify.clear()
-  NVNotify.store = {}
-  NVNotify.unread = 0
-  -- Re-fill with one read confirmation so the list visibly changed.
-  local entry = NVNotify.add(vim.log.levels.INFO, 'Notifications cleared', { silent = true })
-  entry.read = true
-  NVNotify.unread = 0
-  if NVNotify.handle and NVNotify.handle.win and vim.api.nvim_win_is_valid(NVNotify.handle.win) then
-    vim.api.nvim_buf_clear_namespace(NVNotify.handle.buf, NVNotify.handle.ns, 0, -1)
-    NVNotify.render()
-  end
-end
-
 ---@param filter 'all'|'errors'
 local function entries(filter)
   local out = {}
@@ -308,6 +295,9 @@ function NVNotify.clear()
   local entry = NVNotify.add(vim.log.levels.INFO, 'Notifications cleared', { silent = true })
   entry.read = true
   NVNotify.unread = 0
+  if NVNotify.handle and NVNotify.handle.buf and vim.api.nvim_buf_is_valid(NVNotify.handle.buf) then
+    vim.api.nvim_buf_clear_namespace(NVNotify.handle.buf, NVNotify.handle.ns, 0, -1)
+  end
   NVNotify.render()
 end
 

@@ -6,7 +6,7 @@ upcoming work so it can be picked up cleanly across sessions.
 
 Phases are ordered so each layer is hardened before the next major feature lands:
 
-1. **Phase 1 — Cleanup, Hardening & Split/UI Consistency** *(in progress)*
+1. **Phase 1 — Cleanup, Hardening & Split/UI Consistency** *(completed)*
 2. **Phase 2 — Unified File Navigation/Editing & Preview**
 3. **Phase 3 — OpenCode Internal vs. External Separation**
 4. **Phase 4 — Data Science / R / Jupyter / Plotting**

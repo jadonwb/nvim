@@ -1,22 +1,10 @@
 NVIcons = {}
 
--- TODO!: expand to cover more icons that I want to set in certain places
-
-NVIcons.lsp = {
-  mini = {
-    error = '󰫲',
-    warn = '󰬄',
-    hint = '󰫵',
-    info = '󰫶',
-    debug = '󰫱',
-  },
-  full = {
-    error = '󰬌 ',
-    warn = '󰬞 ',
-    hint = '󰬏 ',
-    info = '󰬐 ',
-    debug = '󰬋 ',
-  },
+NVIcons.diagnostics = {
+  error = '󰅚',
+  warn = '󰀪',
+  info = '󰋽',
+  hint = '󰌶',
 }
 
 -- Git status icons used by snacks pickers (lua/plugins/snacks/snacks-picker.lua).

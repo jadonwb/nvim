@@ -112,6 +112,17 @@ else
   add 'watch=outside FileChangedShellPost=true'
 end
 
+-- Task:wait(timeout) raises a clean timeout error rather than indexing nil.
+local t_timeout = vim.async.run(function()
+  vim.async.await(1, function(cb)
+    vim.defer_fn(cb, 500)
+  end)
+end)
+local ok_t, err_t = pcall(function()
+  t_timeout:wait(20)
+end)
+add('timeout=' .. tostring(not ok_t and tostring(err_t):find('timeout', 1, true) ~= nil))
+
 io.write('\n' .. table.concat(out, '\n') .. '\n')
 LUA
 )
@@ -130,5 +141,6 @@ check 'git=true files=2'
 check 'watch=true'
 check 'pinned=true'
 check 'watch=outside FileChangedShellPost=true'
+check 'timeout=true'
 
 [ "$fail" = 0 ] && echo 'compat: pass' || { echo 'compat: FAIL'; exit 1; }

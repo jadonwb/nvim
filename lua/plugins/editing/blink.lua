@@ -6,7 +6,7 @@
 
 local WINHL = 'Normal:NvRaised,FloatBorder:NvRaisedBorder,CursorLine:NvCursorLine,Search:None'
 
-NVBlink = {
+local NVBlink = {
   'saghen/blink.cmp',
   -- v2 needs blink.lib; stay on the stable v1 line.
   version = '1.*',

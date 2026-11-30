@@ -3,23 +3,22 @@ NVFffPicker = {}
 
 local grep_preview_ns = vim.api.nvim_create_namespace 'nvfff.grep_preview'
 
--- TODO: configure just preview width
-NVSPickerVerticalLayout = {
-  width = NVScreen.is_large() and 0.35 or 0.4,
+local NVSPickerVerticalLayout = {
   height = 0.68,
   border = NVBorders.none,
-  backdrop = 70, -- shared modal dim (NVUi.BACKDROP_BLEND)
 }
 
-NVSPickerHorizontalLayout = {
-  width = NVScreen.is_large() and 0.75 or 0.85,
+local NVSPickerHorizontalLayout = {
   height = 0.85,
   border = NVBorders.none,
-  backdrop = 70, -- shared modal dim (NVUi.BACKDROP_BLEND)
 }
 
 function NVSPickerVerticalLayout.build(opts)
-  local config = vim.tbl_extend('keep', opts or {}, NVSPickerVerticalLayout)
+  local defaults = vim.tbl_extend('keep', {
+    width = NVScreen.is_large() and 0.35 or 0.4,
+    backdrop = NVUi and NVUi.BACKDROP_BLEND or 70,
+  }, NVSPickerVerticalLayout)
+  local config = vim.tbl_extend('keep', opts or {}, defaults)
   return {
     layout = {
       box = 'vertical',
@@ -35,7 +34,11 @@ function NVSPickerVerticalLayout.build(opts)
 end
 
 function NVSPickerHorizontalLayout.build(opts)
-  local config = vim.tbl_extend('keep', opts or {}, NVSPickerHorizontalLayout)
+  local defaults = vim.tbl_extend('keep', {
+    width = NVScreen.is_large() and 0.75 or 0.85,
+    backdrop = NVUi and NVUi.BACKDROP_BLEND or 70,
+  }, NVSPickerHorizontalLayout)
+  local config = vim.tbl_extend('keep', opts or {}, defaults)
   return {
     layout = {
       box = 'horizontal',
@@ -265,6 +268,17 @@ local function fff_defaults(overrides)
   })
 end
 
+local FFF_GIT_STATUS = {
+  untracked = '??',
+  modified = ' M',
+  deleted = ' D',
+  renamed = ' R',
+  staged_new = 'A ',
+  staged_modified = 'M ',
+  staged_deleted = 'D ',
+  ignored = '!!',
+}
+
 local function files_to_items(query)
   local results = require('fff').file_search(query, {
     mode = 'files',
@@ -282,18 +296,7 @@ local function files_to_items(query)
     -- Porcelain "xy": x = index (staged), y = worktree. 'clean'/'unknown' -> nil.
     local status = nil
     if item.git_status and item.git_status ~= '' and item.git_status ~= 'clean' and item.git_status ~= 'unknown' then
-      -- TODO: staged vs added?
-      local map = {
-        untracked = '??',
-        modified = ' M',
-        deleted = ' D',
-        renamed = ' R',
-        staged_new = 'A ',
-        staged_modified = 'M ',
-        staged_deleted = 'D ',
-        ignored = '!!',
-      }
-      status = map[item.git_status]
+      status = FFF_GIT_STATUS[item.git_status]
     end
     items[#items + 1] = {
       text = item.relative_path,
@@ -453,10 +456,10 @@ return {
         ui_select = true,
         icons = {
           diagnostics = {
-            Error = NVIcons.lsp.full.error,
-            Warn = NVIcons.lsp.full.warn,
-            Hint = NVIcons.lsp.full.hint,
-            Info = NVIcons.lsp.full.info,
+            Error = NVIcons.diagnostics.error .. ' ',
+            Warn = NVIcons.diagnostics.warn .. ' ',
+            Hint = NVIcons.diagnostics.hint .. ' ',
+            Info = NVIcons.diagnostics.info .. ' ',
           },
           git = NVIcons.git,
         },

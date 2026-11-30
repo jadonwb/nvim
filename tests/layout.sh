@@ -76,10 +76,13 @@ add('shown=' .. tostring(NVSlots.is_open 'right_mid'))
 -- The bottom panel is opt-in, and focus mode restores exactly what was open.
 add('bottom default=' .. tostring(NVSlots.is_open 'bottom'))
 NVSlots.show 'bottom' wait()
-add('bottom shown=' .. tostring(NVSlots.is_open 'bottom') .. ' provider=' .. tostring(NVSlots.provider_of 'bottom'))
+local prompt_wrap = vim.wo[NVSlots.win 'bottom'].wrap
+add('bottom shown=' .. tostring(NVSlots.is_open 'bottom') .. ' provider=' .. tostring(NVSlots.provider_of 'bottom') .. ' wrap=' .. tostring(prompt_wrap))
 NVSlots.set_provider('bottom', 'quickfix') wait()
+local qf_buf = vim.api.nvim_win_get_buf(NVSlots.win 'bottom')
+local qf_slot = vim.b[qf_buf].nv_slot
 NVSlots.toggle() wait() NVSlots.toggle() wait()
-add('bottom kept=' .. tostring(NVSlots.is_open 'bottom') .. ' provider=' .. tostring(NVSlots.provider_of 'bottom'))
+add('bottom kept=' .. tostring(NVSlots.is_open 'bottom') .. ' provider=' .. tostring(NVSlots.provider_of 'bottom') .. ' qf_slot=' .. tostring(qf_slot))
 NVSlots.hide 'bottom' wait()
 NVSlots.toggle() wait()
 -- A panel opened while the layout is off (the transient bottom) joins the
@@ -114,6 +117,11 @@ add('help in content=' .. tostring(vim.bo.filetype == 'help' and now == wins))
 vim.cmd 'normal q' wait(300)
 add('help back=' .. tostring(vim.fn.expand('%:t') == 'a.txt'))
 
+-- Compare opens as a temporary tab registered in NVTabs.
+NVCompare.file 'b.txt' wait(300)
+add('compare temp=' .. tostring(NVCompare.active() and NVTabs.is_temporary()))
+NVCompare.close() wait(300)
+
 -- Default sizes restore after a manual resize.
 vim.api.nvim_win_set_width(NVSlots.win 'left', 50) wait()
 pcall(NVSlots.reset_sizes or function() vim.cmd 'NVLayout reset' end) wait(300)
@@ -146,8 +154,8 @@ check 'toggle stable=true'
 check 'hidden kept=true remembered=true'
 check 'shown=true'
 check 'bottom default=false'
-check 'bottom shown=true provider=prompt'
-check 'bottom kept=true provider=quickfix'
+check 'bottom shown=true provider=prompt wrap=true'
+check 'bottom kept=true provider=quickfix qf_slot=bottom'
 check 'bottom returns=true sides=true'
 check 'bottom hidden kept=true'
 check 'repaired=true'
@@ -156,6 +164,7 @@ check 'room sides gone=true'
 check 'room sides back=true'
 check 'help in content=true'
 check 'help back=true'
+check 'compare temp=true'
 check 'reset=true'
 check 'content rebuilt=true sides=true'
 

@@ -1,14 +1,3 @@
-NVSNotifier = {}
-
--- Notifier
-function NVSNotifier.log()
-  Snacks.notifier.show_history()
-end
-
-function NVSNotifier.hide()
-  Snacks.notifier.hide()
-end
-
 return {
   {
     'folke/snacks.nvim',
@@ -19,22 +8,7 @@ return {
     opts = {
       explorer = { enabled = false },
       scroll = { enabled = false },
-      notifier = {
-        enabled = false,
-        timeout = 3000,
-        level = vim.log.levels.DEBUG,
-        date_format = '%T',
-        -- TODO: revisit if still needed
-        -- filter = function(n)
-        --   local tab_label = vim.t.tab_label
-        --   if tab_label and tab_label.name and tab_label.name:find 'diff' then
-        --     if string.find(n.msg, '^Client %S+ quit with exit code %d+ and signal %d+%.') then
-        --       return false
-        --     end
-        --   end
-        --   return true
-        -- end,
-      },
+      notifier = { enabled = false },
       indent = {
         indent = { enabled = false },
         scope = { only_current = true },

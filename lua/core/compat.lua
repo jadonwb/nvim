@@ -171,6 +171,9 @@ do
     vim.wait(timeout or math.huge, function()
       return self.done
     end)
+    if not self.done then
+      error('vim.async: timeout', 0)
+    end
     if not self.ok then
       error(self.result[1], 0)
     end

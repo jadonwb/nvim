@@ -80,10 +80,10 @@ local diagnostics = {
   severity_sort = true,
   signs = {
     text = {
-      [vim.diagnostic.severity.ERROR] = NVIcons.lsp.mini.error,
-      [vim.diagnostic.severity.WARN] = NVIcons.lsp.mini.warn,
-      [vim.diagnostic.severity.INFO] = NVIcons.lsp.mini.info,
-      [vim.diagnostic.severity.HINT] = NVIcons.lsp.mini.hint,
+      [vim.diagnostic.severity.ERROR] = NVIcons.diagnostics.error,
+      [vim.diagnostic.severity.WARN] = NVIcons.diagnostics.warn,
+      [vim.diagnostic.severity.INFO] = NVIcons.diagnostics.info,
+      [vim.diagnostic.severity.HINT] = NVIcons.diagnostics.hint,
     },
   },
 }

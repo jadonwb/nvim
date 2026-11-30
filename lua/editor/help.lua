@@ -49,9 +49,18 @@ function NVHelp.ensure_hidden()
   return false
 end
 
+--- Close the current window if it is a help/man split (for `<M-w>`).
+---@return boolean
+function NVHelp.ensure_current_hidden()
+  if not NVHelp.is_help() then
+    return false
+  end
+  return NVHelp.ensure_hidden()
+end
+
 function NVHelp.setup()
   NVCompanionPanels.register(PANEL_NAME, NVHelp.ensure_hidden)
-  NVClose.register(PANEL_NAME, NVHelp.ensure_hidden)
+  NVClose.register(PANEL_NAME, NVHelp.ensure_current_hidden)
 
   -- The docs for the word under the cursor. K is the hover menu, so the help
   -- lookup lives one chord up instead of on Vim's 'keywordprg' fallback.
@@ -74,15 +83,14 @@ end
 local function doc_chrome(win, buf)
   local ft = vim.bo[buf].filetype
   local icon = ft == 'man' and '\u{f02d}' or '\u{f02d6}'
-  local name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ':t'):gsub('%%', '%%%%')
-  vim.api.nvim_set_option_value(
-    'winbar',
-    ('%%#NvTabStrip# %%#NvIcon#%s %%#NvTabActive#%s%%#NvTabStrip#%%=%%#NvKey# K %%#NvMuted# follow  %%#NvKey# C-o %%#NvMuted# back  %%#NvKey# gO %%#NvMuted# contents  %%#NvKey# q %%#NvMuted# close '):format(
-      icon,
-      name
-    ),
-    { win = win }
-  )
+  local name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ':t')
+  if NVUi and NVUi.winbar then
+    NVUi.winbar(win, {
+      icon = icon,
+      title = name,
+      hints = { { 'q', 'close' }, { 'K', 'follow' }, { 'C-o', 'back' }, { 'gO', 'contents' } },
+    })
+  end
   vim.w[win].nv_doc_bar = true
   for opt, value in pairs { number = false, relativenumber = false, signcolumn = 'no', foldcolumn = '0', statuscolumn = '' } do
     pcall(vim.api.nvim_set_option_value, opt, value, { scope = 'local', win = win })
@@ -168,13 +176,15 @@ function NVHelp.autocmds()
         vim.schedule(function()
           if vim.api.nvim_win_is_valid(win) then
             vim.api.nvim_set_current_win(win)
-            NVLualine.show_everything()
+            if NVLualine and NVLualine.show_everything then
+              NVLualine.show_everything()
+            end
           end
         end)
         return
       end
       vim.api.nvim_set_current_win(win)
-      -- Help must not open inside temporary tabs (diffview).
+      -- Help must not open inside temporary tabs (diffview, compare).
       if not NVCompanionPanels.ensure_exclusive(PANEL_NAME) then
         vim.schedule(function()
           if vim.api.nvim_win_is_valid(win) then
@@ -185,6 +195,7 @@ function NVHelp.autocmds()
       end
       vim.w[win].nvhelp_panel = true
       NVHelp.reposition()
+      doc_chrome(win, ev.buf)
       vim.keymap.set('n', 'q', function()
         if not NVHelp.ensure_hidden() then
           pcall(vim.cmd, 'close')

@@ -93,7 +93,7 @@ return {
   opts = {
     styles = {
       lazygit = { width = 0, height = 0, backdrop = false },
-      lazygit_view = { width = 0.85, height = 0.85, border = { ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ' }, backdrop = 70 },
+      lazygit_view = { width = 0.85, height = 0.85, border = NVBorders.padded, backdrop = NVUi and NVUi.BACKDROP_BLEND or 70 },
     },
     lazygit = {
       config = {

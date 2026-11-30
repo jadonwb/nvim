@@ -1,4 +1,4 @@
-NVFff = {
+local NVFff = {
   'dmtrKovalenko/fff.nvim',
   cond = function()
     return require('config.profile').wants 'picker'
