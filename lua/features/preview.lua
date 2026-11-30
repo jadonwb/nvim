@@ -343,7 +343,7 @@ local function render_directory(buf, win, path, detailed)
           hls[#hls + 1] = { row, name_end, #line, e.link_broken and 'NvRed' or 'NvMuted' }
         end
       elseif e.is_dir then
-        hls[#hls + 1] = { row, name_start, name_end, 'Directory' }
+        hls[#hls + 1] = { row, name_start, name_end, 'CanolaDir' }
       end
     else
       local name_part = e.name .. suffix
@@ -360,7 +360,7 @@ local function render_directory(buf, win, path, detailed)
           hls[#hls + 1] = { row, name_end, #line, e.link_broken and 'NvRed' or 'NvMuted' }
         end
       elseif e.is_dir then
-        hls[#hls + 1] = { row, name_start, name_end, 'Directory' }
+        hls[#hls + 1] = { row, name_start, name_end, 'CanolaDir' }
       end
     end
   end

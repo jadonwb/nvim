@@ -87,6 +87,7 @@ local SPECIAL = {
   nvprompt = ' Prompt ',
   nvcheatsheet = ' Cheatsheet ',
   canola = ' Directory ',
+  nvfilter = ' Filter ',
   NvimTree = ' Explorer ',
   snacks_picker_input = ' Picker ',
   snacks_picker_list = ' Picker ',

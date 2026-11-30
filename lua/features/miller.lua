@@ -16,6 +16,7 @@ NVMiller = {}
 
 local PARENT_NS = vim.api.nvim_create_namespace 'nvmiller_parent'
 local STAGE_NS = vim.api.nvim_create_namespace 'nvmiller_stage'
+local LINK_NS = vim.api.nvim_create_namespace 'nvmiller_links'
 
 local state = {
   open = false,
@@ -201,6 +202,7 @@ local function refresh_stage_marks()
     return
   end
   vim.api.nvim_buf_clear_namespace(buf, STAGE_NS, 0, -1)
+  vim.api.nvim_buf_clear_namespace(buf, LINK_NS, 0, -1)
   local canola = require 'canola'
   local staged = {}
   for _, p in ipairs(state.stage.paths) do
@@ -212,6 +214,27 @@ local function refresh_stage_marks()
     local entry = canola.get_entry_on_line(buf, lnum)
     if entry and entry.name then
       local full = state.dir .. '/' .. entry.name
+      -- Fix canola.nvim's upstream 3-byte highlight offset bug on symlink lines
+      -- by painting exact byte ranges at higher priority.
+      if entry.type == 'link' then
+        local raw = vim.api.nvim_buf_get_lines(buf, lnum - 1, lnum, false)[1] or ''
+        local name_s, name_e = raw:find(entry.name, 1, true)
+        if name_s and name_e then
+          local broken = vim.uv.fs_stat(full) == nil
+          pcall(vim.api.nvim_buf_set_extmark, buf, LINK_NS, lnum - 1, name_s - 1, {
+            end_col = name_e,
+            hl_group = broken and 'CanolaOrphanLink' or 'CanolaLink',
+            priority = 5000,
+          })
+          if name_e < #raw then
+            pcall(vim.api.nvim_buf_set_extmark, buf, LINK_NS, lnum - 1, name_e, {
+              end_col = #raw,
+              hl_group = broken and 'CanolaOrphanLinkTarget' or 'CanolaLinkTarget',
+              priority = 5000,
+            })
+          end
+        end
+      end
       local hl
       if staged[full] == 'cut' then
         hl = 'NvRed'
@@ -279,7 +302,7 @@ local function render_parent()
     -- Include 1 trailing space in the icon hl so Nerd Font PUA glyphs expand to 2 cells.
     hls[#hls + 1] = { row, 1, 1 + #icon + 1, hl }
     if e.is_dir then
-      hls[#hls + 1] = { row, 3 + #icon, #line, 'Directory' }
+      hls[#hls + 1] = { row, 3 + #icon, #line, 'CanolaDir' }
     end
     if e.name == current_name then
       active_row = i
@@ -796,6 +819,111 @@ local function close_miller_tab()
   pcall(vim.cmd, 'redrawstatus')
 end
 
+-- ── cheatsheet float (`?` / `g?`) ──────────────────────────────────────────
+
+local function open_cheatsheet()
+  local sections = {
+    {
+      title = 'Navigation',
+      rows = {
+        { '<C-h> / -', 'Parent directory' },
+        { '<C-l>', 'Enter hovered directory (no-op on files)' },
+        { '<CR>', 'Open file in editor / enter directory' },
+        { '<M-j> / <M-k>', 'Scroll preview pane down / up' },
+        { '<A-e> / <M-w>', 'Toggle / close Miller (persists state)' },
+        { '<A-E>', 'Jump to active editor file directory' },
+      },
+    },
+    {
+      title = 'Quick Jumps & View',
+      rows = {
+        { 'gh', 'Go to home directory (~)' },
+        { 'gc', 'Go to ~/.config' },
+        { 'gr', 'Go to git root / project cwd' },
+        { 'g.', 'Toggle hidden dotfiles' },
+        { 'f / F', 'Live filter active column / clear filter' },
+        { '? / g?', 'Toggle this cheatsheet' },
+      },
+    },
+    {
+      title = 'Selection & Staging',
+      rows = {
+        { '<Space>', 'Mark / unmark entry (yellow ●, per tab)' },
+        { 'gy', 'Stage copy (green ●, shared across tabs)' },
+        { 'gx', 'Stage cut (red ●, shared across tabs)' },
+        { 'gp', 'Paste staged into current directory' },
+        { 'gu / gX', 'Unstage & clear marks' },
+      },
+    },
+    {
+      title = 'Tabs & Modal Editing',
+      rows = {
+        { 'gt / gT', 'New / close Miller tab' },
+        { ']t / [t', 'Next / previous Miller tab' },
+        { 'g1 – g9', 'Jump to Miller tab 1–9' },
+        { '<C-s> / :w', 'Save modal edits (rename / create / delete)' },
+      },
+    },
+  }
+
+  local lines, hls = {}, {}
+  local max_w = 48
+  for si, sec in ipairs(sections) do
+    if si > 1 then
+      lines[#lines + 1] = ''
+    end
+    local hdr = '  ' .. sec.title
+    lines[#lines + 1] = hdr
+    hls[#hls + 1] = { #lines - 1, 2, #hdr, 'NvTitle' }
+    for _, r in ipairs(sec.rows) do
+      local key_pad = ('  %-15s  %s'):format(r[1], r[2])
+      lines[#lines + 1] = key_pad
+      local row = #lines - 1
+      hls[#hls + 1] = { row, 2, 2 + #r[1], 'NvKey' }
+      hls[#hls + 1] = { row, 19, #key_pad, 'Normal' }
+      max_w = math.max(max_w, vim.fn.strdisplaywidth(key_pad) + 2)
+    end
+  end
+
+  local handle = NVUi.float { enter = true, border = 'solid', zindex = 95, backdrop = true }
+  local w = math.min(max_w, vim.o.columns - 6)
+  local h = math.min(#lines, vim.o.lines - 6)
+  local row = math.max(1, math.floor((vim.o.lines - 1 - h) / 2))
+  local col = math.max(1, math.floor((vim.o.columns - w) / 2))
+
+  vim.bo[handle.buf].modifiable = true
+  vim.api.nvim_buf_set_lines(handle.buf, 0, -1, false, lines)
+  vim.bo[handle.buf].modifiable = false
+  for _, hl in ipairs(hls) do
+    pcall(vim.api.nvim_buf_set_extmark, handle.buf, handle.ns, hl[1], hl[2], { end_col = hl[3], hl_group = hl[4] })
+  end
+
+  vim.api.nvim_win_set_config(handle.win, {
+    relative = 'editor',
+    row = row,
+    col = col,
+    width = w,
+    height = h,
+    title = { { ' 󰉋 Miller Keymaps ', 'NvPopupTitle' } },
+    title_pos = 'center',
+    footer = { { ' q / Esc close ', 'NvMuted' } },
+    footer_pos = 'center',
+  })
+  vim.wo[handle.win].winhighlight = 'Normal:NvRaised,NormalNC:NvRaised,FloatBorder:NvRaisedBorder,FloatTitle:NvPopupTitle,FloatFooter:NvMuted,EndOfBuffer:NvRaised'
+  vim.wo[handle.win].cursorline = false
+
+  local function close_help()
+    NVUi.close(handle)
+    if valid(state.center_win) then
+      pcall(vim.api.nvim_set_current_win, state.center_win)
+    end
+  end
+  handle.on_close = close_help
+  for _, lhs in ipairs { 'q', '<Esc>', '?', 'g?' } do
+    vim.keymap.set('n', lhs, close_help, { buffer = handle.buf, nowait = true, silent = true })
+  end
+end
+
 -- ── center buffer keymaps & autocmds ───────────────────────────────────────
 
 attach_center_keymaps = function(buf)
@@ -873,6 +1001,23 @@ attach_center_keymaps = function(buf)
       end
     end, 'Go to Miller tab ' .. i)
   end
+
+  -- Quick jumps & cheatsheet
+  map('n', 'gh', function()
+    load_dir(vim.env.HOME or '~')
+  end, 'Go to home directory')
+  map('n', 'gc', function()
+    load_dir((vim.env.XDG_CONFIG_HOME or ((vim.env.HOME or '~') .. '/.config')))
+  end, 'Go to ~/.config')
+  map('n', 'gr', function()
+    local git_dir = vim.fs.find('.git', { upward = true, path = state.dir or vim.fn.getcwd() })[1]
+    load_dir(git_dir and vim.fs.dirname(git_dir) or vim.fn.getcwd())
+  end, 'Go to git root / cwd')
+  map('n', 'g.', function()
+    require('canola').toggle_hidden()
+  end, 'Toggle hidden dotfiles')
+  map('n', '?', open_cheatsheet, 'Show Miller keymaps')
+  map('n', 'g?', open_cheatsheet, 'Show Miller keymaps')
 
   -- Save edits in Miller without triggering canola's default <C-s> vsplit
   local function save_edits()
