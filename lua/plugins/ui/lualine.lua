@@ -238,10 +238,10 @@ return {
         },
         {
           function()
-            return NVMiller and NVMiller.tabs_statusline and NVMiller.tabs_statusline() or ''
+            return NVMiller and NVMiller.left_statusline and NVMiller.left_statusline() or ''
           end,
           cond = function()
-            return NVMiller and NVMiller.is_open and NVMiller.is_open() and NVMiller.tab_count() > 1
+            return NVMiller and NVMiller.is_open and NVMiller.is_open()
           end,
           padding = { left = 2, right = 0 },
         },
@@ -259,6 +259,15 @@ return {
         },
       },
       lualine_x = {
+        {
+          function()
+            return NVMiller and NVMiller.entry_meta_statusline and NVMiller.entry_meta_statusline() or ''
+          end,
+          cond = function()
+            return NVMiller and NVMiller.is_open and NVMiller.is_open()
+          end,
+          padding = { left = 1, right = 1 },
+        },
         {
           function()
             return (NVMessages and NVMessages.progress_hl) or ''
