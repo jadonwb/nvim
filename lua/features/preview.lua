@@ -204,7 +204,53 @@ end
 
 -- ── directory preview ──────────────────────────────────────────────────────
 
-local function render_directory(buf, win, path)
+local function format_short_size(n, is_dir)
+  if is_dir or not n then
+    return '-'
+  elseif n < 1024 then
+    return tostring(n)
+  elseif n < 1024 * 1024 then
+    return ('%dk'):format(math.floor(n / 1024 + 0.5))
+  elseif n < 1024 * 1024 * 1024 then
+    return ('%.1fM'):format(n / (1024 * 1024))
+  end
+  return ('%.1fG'):format(n / (1024 * 1024 * 1024))
+end
+
+local function format_perms_cells(mode, ftype)
+  local bit = require 'bit'
+  local perms = bit.band(mode or 0, 0x1ff)
+  local chars = {}
+  local hls = {}
+  if ftype == 'directory' then
+    chars[1], hls[1] = 'd', 'NvBlue'
+  elseif ftype == 'link' then
+    chars[1], hls[1] = 'l', 'NvCyan'
+  else
+    chars[1], hls[1] = '.', 'NvMuted'
+  end
+  local spec = {
+    { 0x100, 'r', 'NvYellow' },
+    { 0x080, 'w', 'NvRed' },
+    { 0x040, 'x', 'NvGreen' },
+    { 0x020, 'r', 'NvYellow' },
+    { 0x010, 'w', 'NvRed' },
+    { 0x008, 'x', 'NvGreen' },
+    { 0x004, 'r', 'NvYellow' },
+    { 0x002, 'w', 'NvRed' },
+    { 0x001, 'x', 'NvGreen' },
+  }
+  for i, b in ipairs(spec) do
+    if bit.band(perms, b[1]) ~= 0 then
+      chars[i + 1], hls[i + 1] = b[2], b[3]
+    else
+      chars[i + 1], hls[i + 1] = '-', 'NvMuted'
+    end
+  end
+  return table.concat(chars), hls
+end
+
+local function render_directory(buf, win, path, detailed)
   local entries = {}
   local iter = vim.fs.dir(path)
   if not iter then
@@ -212,7 +258,27 @@ local function render_directory(buf, win, path)
     return
   end
   for name, ftype in iter do
-    entries[#entries + 1] = { name = name, is_dir = ftype == 'directory' }
+    local full = path .. '/' .. name
+    local st = detailed and vim.uv.fs_lstat(full) or nil
+    local is_link = (st and st.type == 'link') or ftype == 'link'
+    local link_target, link_broken, link_is_dir
+    if is_link then
+      link_target = vim.uv.fs_readlink(full)
+      local tgt_st = vim.uv.fs_stat(full)
+      link_broken = tgt_st == nil
+      link_is_dir = tgt_st ~= nil and tgt_st.type == 'directory'
+    end
+    entries[#entries + 1] = {
+      name = name,
+      is_dir = ftype == 'directory' or link_is_dir == true,
+      ftype = st and st.type or ftype,
+      is_link = is_link,
+      link_target = link_target,
+      link_broken = link_broken,
+      size = st and st.size or nil,
+      mode = st and st.mode or 0,
+      mtime = st and st.mtime and st.mtime.sec or 0,
+    }
   end
   table.sort(entries, function(a, b)
     if a.is_dir ~= b.is_dir then
@@ -229,6 +295,16 @@ local function render_directory(buf, win, path)
   local ok_icons, mini_icons = pcall(require, 'mini.icons')
   local lines, hls = {}, {}
   local limit = math.min(#entries, MAX_LINES)
+
+  if detailed then
+    local header = ' Permissions   Size  Date Modified  Name'
+    lines[1] = header
+    hls[#hls + 1] = { 0, 1, 12, 'Underlined' }
+    hls[#hls + 1] = { 0, 15, 19, 'Underlined' }
+    hls[#hls + 1] = { 0, 21, 34, 'Underlined' }
+    hls[#hls + 1] = { 0, 36, 40, 'Underlined' }
+  end
+
   for i = 1, limit do
     local e = entries[i]
     local icon, hl = e.is_dir and '󰉋' or '󰈔', e.is_dir and 'Directory' or 'Normal'
@@ -238,14 +314,54 @@ local function render_directory(buf, win, path)
         icon, hl = ic, ihl or hl
       end
     end
-    local suffix = e.is_dir and '/' or ''
-    local line = (' %s  %s%s'):format(icon, e.name, suffix)
-    lines[#lines + 1] = line
-    local row = #lines - 1
-    -- Include 1 trailing space in the icon hl so Nerd Font PUA glyphs expand to 2 cells.
-    hls[#hls + 1] = { row, 1, 1 + #icon + 1, hl }
-    if e.is_dir then
-      hls[#hls + 1] = { row, 3 + #icon, #line, 'Directory' }
+    local suffix = (e.is_dir and not e.is_link) and '/' or ''
+    local link_suffix = ''
+    if e.is_link and e.link_target then
+      link_suffix = ' → ' .. vim.fn.fnamemodify(e.link_target, ':~')
+    end
+    if detailed then
+      local perm_str, perm_hls = format_perms_cells(e.mode, e.ftype)
+      local size_str = ('%6s'):format(format_short_size(e.size, e.is_dir and not e.is_link))
+      local date_str = e.mtime > 0 and os.date('%d %b %H:%M', e.mtime) or '            '
+      local prefix = (' %s %s  %s   '):format(perm_str, size_str, date_str)
+      local name_part = e.name .. suffix
+      local line = ('%s%s  %s%s'):format(prefix, icon, name_part, link_suffix)
+      lines[#lines + 1] = line
+      local row = #lines - 1
+      for p = 1, #perm_hls do
+        hls[#hls + 1] = { row, p, p + 1, perm_hls[p] }
+      end
+      hls[#hls + 1] = { row, 12, 18, (e.is_dir and not e.is_link) and 'NvMuted' or 'NvGreen' }
+      hls[#hls + 1] = { row, 20, 20 + #date_str, 'NvBlue' }
+      local icon_start = #prefix
+      hls[#hls + 1] = { row, icon_start, icon_start + #icon + 1, hl }
+      local name_start = icon_start + #icon + 2
+      local name_end = name_start + #name_part
+      if e.is_link then
+        hls[#hls + 1] = { row, name_start, name_end, e.link_broken and 'NvRed' or 'NvCyan' }
+        if link_suffix ~= '' then
+          hls[#hls + 1] = { row, name_end, #line, e.link_broken and 'NvRed' or 'NvMuted' }
+        end
+      elseif e.is_dir then
+        hls[#hls + 1] = { row, name_start, name_end, 'Directory' }
+      end
+    else
+      local name_part = e.name .. suffix
+      local line = (' %s  %s%s'):format(icon, name_part, link_suffix)
+      lines[#lines + 1] = line
+      local row = #lines - 1
+      -- Include 1 trailing space in the icon hl so Nerd Font PUA glyphs expand to 2 cells.
+      hls[#hls + 1] = { row, 1, 1 + #icon + 1, hl }
+      local name_start = 3 + #icon
+      local name_end = name_start + #name_part
+      if e.is_link then
+        hls[#hls + 1] = { row, name_start, name_end, e.link_broken and 'NvRed' or 'NvCyan' }
+        if link_suffix ~= '' then
+          hls[#hls + 1] = { row, name_end, #line, e.link_broken and 'NvRed' or 'NvMuted' }
+        end
+      elseif e.is_dir then
+        hls[#hls + 1] = { row, name_start, name_end, 'Directory' }
+      end
     end
   end
   if #entries > limit then
@@ -288,7 +404,7 @@ function NVPreview.render_into(buf, win, path, opts)
   end
 
   if st.type == 'directory' then
-    render_directory(buf, win, path)
+    render_directory(buf, win, path, opts and opts.detailed)
     return true
   end
 
@@ -528,7 +644,7 @@ function NVPreview.show(path)
   end
 
   draw(target)
-  NVPreview.render_into(NVPreview.buf, NVPreview.win, path, { zindex = 60 })
+  NVPreview.render_into(NVPreview.buf, NVPreview.win, path, { zindex = 60, detailed = true })
   NVPreview.path = path
 
   pcall(vim.api.nvim_win_set_config, NVPreview.win, {

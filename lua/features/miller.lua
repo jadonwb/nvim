@@ -134,15 +134,15 @@ local function ensure_canola_hooks()
   state.hidden_hooked = true
 end
 
--- ── column sizing (20% / 30% / 50%) ────────────────────────────────────────
+-- ── column sizing (10% / 40% / 50%) ────────────────────────────────────────
 
 local function resize_columns()
   if not (state.open and valid(state.parent_win) and valid(state.center_win) and valid(state.preview_win)) then
     return
   end
   local total = vim.o.columns - 2 -- two vertical WinSeparators
-  local w_left = math.max(16, math.floor(total * 0.20))
-  local w_center = math.max(24, math.floor(total * 0.30))
+  local w_left = math.max(12, math.floor(total * 0.10))
+  local w_center = math.max(24, math.floor(total * 0.40))
   pcall(vim.api.nvim_win_set_width, state.parent_win, w_left)
   pcall(vim.api.nvim_win_set_width, state.center_win, w_center)
 end
@@ -169,23 +169,9 @@ local function refresh_winbars(preview_name)
     })
   end
   if valid(state.center_win) and NVUi and NVUi.winbar then
-    local title = vim.fn.fnamemodify(state.dir or '', ':~')
-    if state.filter ~= '' then
-      title = ('%s (filter: %s)'):format(title, state.filter)
-    end
-    local badges = {}
-    local m = count_marks()
-    if m > 0 then
-      badges[#badges + 1] = ('%d marked'):format(m)
-    end
-    if state.stage.mode and #state.stage.paths > 0 then
-      badges[#badges + 1] = ('%d %s'):format(#state.stage.paths, state.stage.mode)
-    end
-    local subtitle = #badges > 0 and ('[' .. table.concat(badges, ' · ') .. ']') or nil
     NVUi.winbar(state.center_win, {
       icon = '󰉋',
-      title = title,
-      subtitle = subtitle,
+      title = vim.fn.fnamemodify(state.dir or '', ':~'),
       hints = {
         { 'C-h/l', 'dir' },
         { 'f', 'filter' },
@@ -196,6 +182,7 @@ local function refresh_winbars(preview_name)
       },
     })
   end
+  pcall(vim.cmd, 'redrawstatus')
   if valid(state.preview_win) and preview_name ~= nil then
     local label = (preview_name ~= '' and preview_name or 'preview'):gsub('%%', '%%%%')
     local hl = vim.fn.hlexists 'SnacksPickerPreviewTitle' == 1 and 'SnacksPickerPreviewTitle' or 'NvChipGreen'
@@ -747,10 +734,22 @@ local function switch_miller_tab(idx)
   end
   state.active_tab = idx
   local t = state.tabs[idx]
+  if t.dir == state.dir and valid(state.center_win) and state.center_buf and vim.api.nvim_buf_is_valid(state.center_buf) then
+    if t.focus_name then
+      select_entry_by_name(t.focus_name)
+    end
+    state.filter = t.filter or ''
+    refresh_winbars()
+    refresh_stage_marks()
+    update_preview_now()
+    pcall(vim.cmd, 'redrawstatus')
+    return
+  end
   load_dir(t.dir, t.focus_name)
   if t.filter and t.filter ~= '' then
     apply_filter(t.filter)
   end
+  pcall(vim.cmd, 'redrawstatus')
 end
 
 local function new_miller_tab()
@@ -764,7 +763,9 @@ local function new_miller_tab()
     marks = {},
   })
   state.active_tab = state.active_tab + 1
-  load_dir(cur_dir, entry and entry.name or nil)
+  refresh_winbars()
+  refresh_stage_marks()
+  pcall(vim.cmd, 'redrawstatus')
 end
 
 local function close_miller_tab()
@@ -777,10 +778,22 @@ local function close_miller_tab()
     state.active_tab = #state.tabs
   end
   local t = state.tabs[state.active_tab]
+  if t.dir == state.dir and valid(state.center_win) and state.center_buf and vim.api.nvim_buf_is_valid(state.center_buf) then
+    if t.focus_name then
+      select_entry_by_name(t.focus_name)
+    end
+    state.filter = t.filter or ''
+    refresh_winbars()
+    refresh_stage_marks()
+    update_preview_now()
+    pcall(vim.cmd, 'redrawstatus')
+    return
+  end
   load_dir(t.dir, t.focus_name)
   if t.filter and t.filter ~= '' then
     apply_filter(t.filter)
   end
+  pcall(vim.cmd, 'redrawstatus')
 end
 
 -- ── center buffer keymaps & autocmds ───────────────────────────────────────
@@ -885,6 +898,7 @@ attach_center_keymaps = function(buf)
     callback = function()
       if state.open then
         schedule_preview()
+        pcall(vim.cmd, 'redrawstatus')
       end
     end,
   })
@@ -1117,24 +1131,123 @@ function NVMiller.tab_count()
   return #state.tabs
 end
 
---- Formatted Miller tab chips for lualine (bottom statusline).
+local uid_cache, gid_cache = {}, {}
+
+local function lookup_passwd(file, id)
+  local fd = io.open(file, 'r')
+  if not fd then
+    return nil
+  end
+  for line in fd:lines() do
+    local name, num = line:match '^([^:]+):[^:]*:(%d+):'
+    if num and tonumber(num) == id then
+      fd:close()
+      return name
+    end
+  end
+  fd:close()
+  return nil
+end
+
+local function uid_name(uid)
+  if uid_cache[uid] == nil then
+    uid_cache[uid] = lookup_passwd('/etc/passwd', uid) or tostring(uid)
+  end
+  return uid_cache[uid]
+end
+
+local function gid_name(gid)
+  if gid_cache[gid] == nil then
+    gid_cache[gid] = lookup_passwd('/etc/group', gid) or tostring(gid)
+  end
+  return gid_cache[gid]
+end
+
+local function format_perms_statusline(mode, ftype)
+  local bit = require 'bit'
+  local perms = bit.band(mode, 0x1ff)
+  local first_ch, first_hl = '.', 'NvStMuted'
+  if ftype == 'directory' then
+    first_ch, first_hl = 'd', 'NvBlue'
+  elseif ftype == 'link' then
+    first_ch, first_hl = 'l', 'NvCyan'
+  end
+  local out = { ('%%#%s#%s'):format(first_hl, first_ch) }
+  local bits = {
+    { 0x100, 'r', 'NvYellow' },
+    { 0x080, 'w', 'NvRed' },
+    { 0x040, 'x', 'NvGreen' },
+    { 0x020, 'r', 'NvYellow' },
+    { 0x010, 'w', 'NvRed' },
+    { 0x008, 'x', 'NvGreen' },
+    { 0x004, 'r', 'NvYellow' },
+    { 0x002, 'w', 'NvRed' },
+    { 0x001, 'x', 'NvGreen' },
+  }
+  for _, b in ipairs(bits) do
+    if bit.band(perms, b[1]) ~= 0 then
+      out[#out + 1] = ('%%#%s#%s'):format(b[3], b[2])
+    else
+      out[#out + 1] = '%#NvStMuted#-'
+    end
+  end
+  local octal = ('%04o'):format(perms)
+  return table.concat(out) .. ' %#NvStMuted#' .. octal .. '%#NvSt#'
+end
+
+--- Right-side lualine metadata for the hovered entry: `user:group drwxrwx--- 0770`.
 ---@return string
-function NVMiller.tabs_statusline()
-  if not (NVMiller.is_open() and #state.tabs > 1) then
+function NVMiller.entry_meta_statusline()
+  if not NVMiller.is_open() then
+    return ''
+  end
+  local _, full = cursor_entry_abs()
+  if not full then
+    return ''
+  end
+  local st = vim.uv.fs_lstat(full)
+  if not st then
+    return ''
+  end
+  local user = uid_name(st.uid):gsub('%%', '%%%%')
+  local group = gid_name(st.gid):gsub('%%', '%%%%')
+  local perms = format_perms_statusline(st.mode or 0, st.type)
+  return ('%%#NvMagenta#%s%%#NvStMuted#:%%#NvMagenta#%s %s'):format(user, group, perms)
+end
+
+--- Formatted Miller left statusline: tabs, active filter, and mark/stage badges.
+---@return string
+function NVMiller.left_statusline()
+  if not NVMiller.is_open() then
     return ''
   end
   local parts = {}
-  for i, t in ipairs(state.tabs) do
-    local d = (i == state.active_tab and state.dir) or t.dir or ''
-    local name = d == '/' and '/' or vim.fn.fnamemodify(d, ':t')
-    name = name:gsub('%%', '%%%%')
-    if i == state.active_tab then
-      parts[#parts + 1] = ('%%#NvChipPurple# %d:%s %%#NvSt#'):format(i, name)
-    else
-      parts[#parts + 1] = ('%%#NvStMuted# %d:%s %%#NvSt#'):format(i, name)
+  if #state.tabs > 1 then
+    local chips = {}
+    for i, t in ipairs(state.tabs) do
+      local d = (i == state.active_tab and state.dir) or t.dir or ''
+      local name = d == '/' and '/' or vim.fn.fnamemodify(d, ':t')
+      name = name:gsub('%%', '%%%%')
+      if i == state.active_tab then
+        chips[#chips + 1] = ('%%#NvChipPurple# %d:%s %%#NvSt#'):format(i, name)
+      else
+        chips[#chips + 1] = ('%%#NvStMuted# %d:%s %%#NvSt#'):format(i, name)
+      end
     end
+    parts[#parts + 1] = table.concat(chips, ' ')
   end
-  return table.concat(parts, ' ')
+  if state.filter and state.filter ~= '' then
+    parts[#parts + 1] = ('%%#NvMagenta#(filter: %s)%%#NvSt#'):format(state.filter:gsub('%%', '%%%%'))
+  end
+  local m = count_marks()
+  if m > 0 then
+    parts[#parts + 1] = ('%%#NvYellow#● %d%%#NvSt#'):format(m)
+  end
+  if state.stage.mode and #state.stage.paths > 0 then
+    local hl = state.stage.mode == 'cut' and 'NvRed' or 'NvGreen'
+    parts[#parts + 1] = ('%%#%s#● %d %s%%#NvSt#'):format(hl, #state.stage.paths, state.stage.mode)
+  end
+  return table.concat(parts, '  ')
 end
 
 function NVMiller.setup()

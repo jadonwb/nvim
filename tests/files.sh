@@ -92,12 +92,24 @@ wait(500)
 local dir_back = canola.get_current_dir(vim.api.nvim_get_current_buf()) or ''
 add('miller parent=' .. tostring(dir_back == dir0))
 
--- Miller virtual tabs (gt creates 2nd tab, gT closes it)
+-- Miller virtual tabs (gt creates 2nd tab, marks are isolated per tab, g1/g2 switch, gT closes)
+vim.api.nvim_feedkeys('gu', 'x', false)
+wait(100)
+vim.api.nvim_feedkeys(' ', 'x', false)
+wait(100)
+local ns = vim.api.nvim_get_namespaces().nvmiller_stage
+local marks_tab1 = #vim.api.nvim_buf_get_extmarks(vim.api.nvim_get_current_buf(), ns, 0, -1, {})
 vim.api.nvim_feedkeys('gt', 'x', false)
-wait(400)
+wait(300)
+local marks_tab2 = #vim.api.nvim_buf_get_extmarks(vim.api.nvim_get_current_buf(), ns, 0, -1, {})
+vim.api.nvim_feedkeys('g1', 'x', false)
+wait(200)
+local marks_back = #vim.api.nvim_buf_get_extmarks(vim.api.nvim_get_current_buf(), ns, 0, -1, {})
 add('miller tabs2=' .. tostring(NVMiller.tab_count() == 2))
+add('miller tab marks isolated=' .. tostring(marks_tab1 > 0 and marks_tab2 == 0 and marks_back == marks_tab1))
+add('miller meta=' .. tostring(NVMiller.entry_meta_statusline():find(':', 1, true) ~= nil))
 vim.api.nvim_feedkeys('gT', 'x', false)
-wait(400)
+wait(300)
 add('miller tabs1=' .. tostring(NVMiller.tab_count() == 1))
 
 -- <A-e> toggles closed and back open
@@ -133,6 +145,8 @@ check 'miller enter dir=true'
 check 'miller stage copy=true'
 check 'miller parent=true'
 check 'miller tabs2=true'
+check 'miller tab marks isolated=true'
+check 'miller meta=true'
 check 'miller tabs1=true'
 check 'miller closed=true'
 check 'miller reopened=true'
