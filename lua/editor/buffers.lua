@@ -15,11 +15,16 @@ end
 
 function NVBuffers.autocmds()
   vim.api.nvim_create_autocmd('BufEnter', {
+    group = vim.api.nvim_create_augroup('NV buffers_recent', { clear = true }),
     callback = function(args)
       -- Recent order is what you chose to look at: not a float (previews,
       -- popups), and not the unsaved-changes review stepping through
       -- buffers.
-      if not NVBuffers.is_managed(args.buf) or vim.api.nvim_win_get_config(args.win).relative ~= '' then
+      if not NVBuffers.is_managed(args.buf) then
+        return
+      end
+      local win = args.win
+      if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_config(win).relative ~= '' then
         return
       end
       if NVQuit and NVQuit.is_reviewing and NVQuit.is_reviewing() then

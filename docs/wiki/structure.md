@@ -43,8 +43,7 @@ conditions and contain integration hooks for the plugins they configure.
 | `screen.lua`, `borders.lua`, `icons.lua`, `fs.lua`, `clipboard.lua`, `keys.lua` | geometry, border styles, icon lookups, path / clipboard / key helpers                  |
 | `environment.lua`                                                               | startup facts (purpose, host, files, close policy)                                     |
 | `close.lua`                                                                     | cooperative close chain with a priority order                                          |
-| `tabs.lua`                                                                      | tab-type registry (diffview's temporary tab)                                           |
-| `class.lua`                                                                     | tiny class helper                                                                      |
+| `tabs.lua`                                                                      | tab-type registry (diffview and compare temporary tabs)                                |
 
 ## `lua/editor/`
 
@@ -52,7 +51,7 @@ conditions and contain integration hooks for the plugins they configure.
 | ---------------- | ---------------------------------------------------------- |
 | `buffers.lua`    | managed buffers, MRU, delete, toggle, keymaps              |
 | `editing.lua`    | editing keys, save / Save As, typed `:q`/`:wq` routing     |
-| `navigation.lua` | jumps, diagnostics navigation, popup dismissal             |
+| `navigation.lua` | horizontal and vertical scrolling keymaps                  |
 | `windows.lua`    | window navigation / swap / size keys                       |
 | `format.lua`     | format-on-save toggles and conform glue                    |
 | `help.lua`       | help / man open in the content window with the layout on   |
@@ -103,26 +102,28 @@ conditions and contain integration hooks for the plugins they configure.
 | Path             | Plugins                                                                         |
 | ---------------- | ------------------------------------------------------------------------------- |
 | `plenary.lua`    | utility library                                                                 |
+| `theme.lua`      | Omarchy-generated colourscheme symlink                                          |
 | `ui/`            | arrowlake, volt, lualine, which-key, mini.icons, mini.hipatterns, todo-comments |
-| `editing/`       | blink.cmp, mini.ai, nvim-spider, ts-comments, guess-indent, ufo, winshift       |
+| `editing/`       | blink.cmp, mini.ai, mini.surround, nvim-spider, ts-comments, guess-indent, ufo, winshift |
 | `files/`         | nvim-tree, oil, yazi, fff, chezmoi, grug-far                                    |
 | `snacks/`        | snacks core, picker, dashboard, lazygit                                         |
 | `git/`           | gitsigns, diffview                                                              |
 | `lsp/`           | lspconfig, mason, conform, nvim-lint, treesitter, lazydev                       |
-| `lsp/languages/` | per-language specs (C/C++, git, markdown, Rust)                                 |
+| `lsp/languages/` | per-language specs (C/C++, markdown, Rust)                                      |
 
 ## `lua/types.lua`
 
-Global LuaLS annotations for the `NV*` globals.
+Shared LuaLS type aliases (`BufID`, `WinID`, etc.).
 
 ## Other
 
-| Path                                                | Role                                                                                       |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `after/ftplugin/`                                   | buffer-local defaults for specific filetypes                                               |
-| `scripts/gen-keymaps.sh`, `scripts/gen-keymaps.lua` | regenerate `docs/wiki/keymaps.md`                                                          |
-| `scripts/shot.sh`, `scripts/ansi2svg.py`            | tmux pane → PNG with theme colours                                                         |
-| `tests/*.sh`                                        | headless suites: layout, session, notify, lsp-ui, bridge, rpc, launch, extras, ui2, compat |
-| `tests/opencode/*.lua`                              | OpenCode RPC and bridge units                                                              |
-| `docs/wiki/`                                        | this wiki                                                                                  |
-| `docs/archive/`                                     | refactor design notes and review history                                                   |
+| Path                                                | Role                                                                                                           |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `after/ftplugin/`                                   | buffer-local defaults for specific filetypes                                                                   |
+| `scripts/gen-keymaps.sh`, `scripts/gen-keymaps.lua` | regenerate `docs/wiki/keymaps.md`                                                                              |
+| `scripts/shot.sh`, `scripts/ansi2svg.py`            | tmux pane → PNG with theme colours                                                                             |
+| `tests/*.sh`                                        | headless suites: layout, session, notify, lsp-ui, bridge, rpc, launch, extras, ui2, compat, dashboard, restart |
+| `tests/opencode/*.lua`                              | OpenCode RPC and bridge units                                                                                  |
+| `docs/wiki/`                                        | this wiki                                                                                                      |
+| `docs/ROADMAP.md`                                   | planned enhancements and TODOs                                                                                 |
+| `docs/archive/`                                     | refactor design notes and review history                                                                       |

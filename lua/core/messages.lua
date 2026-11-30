@@ -108,5 +108,3 @@ function NVMessages.pager(chunks_or_string)
   end
   vim.api.nvim_echo(chunks, false, { kind = 'list_cmd' })
 end
-
-require 'features.lsp.progress'(NVMessages)

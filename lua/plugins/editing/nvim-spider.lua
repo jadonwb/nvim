@@ -1,4 +1,4 @@
-NVSpider = {
+local NVSpider = {
   'chrisgrieser/nvim-spider',
   lazy = true,
   keys = {

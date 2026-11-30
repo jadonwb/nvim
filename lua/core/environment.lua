@@ -178,7 +178,8 @@ local function capture_startup()
   end
   -- The built-in terminal UI also starts a server with --embed. It identifies
   -- itself on the stdio channel before Neovim sources the user's config.
-  local client = flags['--embed'] and vim.api.nvim_get_chan_info(1).client
+  local ok_chan, chan = pcall(vim.api.nvim_get_chan_info, 1)
+  local client = flags['--embed'] and ok_chan and chan and chan.client or nil
   local builtin_tui = client and client.name == 'nvim-tui'
   local embedded = host ~= nil or (flags['--embed'] == true and not builtin_tui)
   local reason = vim.fn.exists 'v:startreason' == 1 and vim.v.startreason or 'normal'
@@ -272,6 +273,7 @@ function NVEnv.complete_target(path)
 end
 
 vim.api.nvim_create_autocmd({ 'BufReadPost', 'BufNewFile', 'BufEnter' }, {
+  group = vim.api.nvim_create_augroup('NV env_targets', { clear = true }),
   callback = function(event)
     NVEnv.target_for_buffer(event.buf)
     if NVEnv.startup.mode == 'workspace' and vim.bo[event.buf].buftype == '' and vim.api.nvim_buf_get_name(event.buf) ~= '' then

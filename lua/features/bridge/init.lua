@@ -93,7 +93,20 @@ function NVBridge.show_text(title, text)
 
   local win = NVSlots and NVSlots.content_win and NVSlots.content_win() or vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(win, buf)
-  pcall(vim.api.nvim_set_option_value, 'winbar', '%#NvPanelBorder# ' .. tostring(title or 'Text') .. '  %#NvChipMuted# q back ', { win = win })
+  if NVUi and NVUi.winbar then
+    NVUi.winbar(win, { icon = '󰈙', title = tostring(title or 'Text'), hints = { { 'q', 'back' } } })
+  end
+  vim.w[win].nv_text_bar = true
+  vim.api.nvim_create_autocmd('BufWinLeave', {
+    buffer = buf,
+    callback = function()
+      local cur = vim.api.nvim_get_current_win()
+      if vim.api.nvim_win_is_valid(cur) and vim.w[cur].nv_text_bar then
+        vim.w[cur].nv_text_bar = nil
+        pcall(vim.api.nvim_set_option_value, 'winbar', '', { win = cur })
+      end
+    end,
+  })
   vim.keymap.set('n', 'q', function()
     pcall(vim.cmd, 'bprevious')
   end, { buffer = buf, nowait = true, desc = 'Back' })

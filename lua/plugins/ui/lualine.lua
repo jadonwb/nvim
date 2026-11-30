@@ -178,19 +178,18 @@ return {
     vim.api.nvim_create_autocmd('User', { group = group, pattern = 'VeryLazy', callback = load })
     vim.api.nvim_create_autocmd('BufEnter', { group = group, callback = load })
   end,
-  opts = {
+  opts = function()
+    local function hl(name)
+      return { fg = syn(name, 'fg'), bg = syn(name, 'bg') }
+    end
+    local base = hl 'NvSt'
+    local theme = {}
+    for _, mode in ipairs { 'normal', 'insert', 'visual', 'replace', 'command', 'terminal', 'inactive' } do
+      theme[mode] = { a = base, b = base, c = base, x = base, y = base, z = base }
+    end
+    return {
     options = {
-      theme = (function()
-        local function hl(name)
-          return { fg = syn(name, 'fg'), bg = syn(name, 'bg') }
-        end
-        local base = hl 'NvSt'
-        local t = {}
-        for _, mode in ipairs { 'normal', 'insert', 'visual', 'replace', 'command', 'terminal', 'inactive' } do
-          t[mode] = { a = base, b = base, c = base, x = base, y = base, z = base }
-        end
-        return t
-      end)(),
+      theme = theme,
       globalstatus = true,
       section_separators = { left = '', right = '' },
       refresh = { statusline = 200 },
@@ -239,7 +238,12 @@ return {
         },
         {
           'diagnostics',
-          symbols = { error = '󰅚 ', warn = '󰀪 ', info = '󰋽 ', hint = '󰌶 ' },
+          symbols = {
+            error = NVIcons.diagnostics.error .. ' ',
+            warn = NVIcons.diagnostics.warn .. ' ',
+            info = NVIcons.diagnostics.info .. ' ',
+            hint = NVIcons.diagnostics.hint .. ' ',
+          },
           colored = true,
           always_visible = false,
           padding = { left = 1, right = 0 },
@@ -307,5 +311,6 @@ return {
       },
     },
     inactive_sections = {},
-  },
+    }
+  end,
 }

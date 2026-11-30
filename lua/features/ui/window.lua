@@ -44,6 +44,59 @@ end
 --- this winblend (higher is lighter).
 NVUi.BACKDROP_BLEND = 70
 
+--- Render a standard top strip (`NvTabStrip`) with an optional icon, title,
+--- dimmed subtitle, and right-aligned key hints that drop from the right when
+--- the window is narrow.
+---@param win WinID
+---@param opts { icon?: string, title?: string, subtitle?: string, hints?: { [1]: string, [2]: string }[], title_hl?: string }
+---@return string
+function NVUi.winbar(win, opts)
+  opts = opts or {}
+  local function esc(s)
+    return tostring(s):gsub('%%', '%%%%')
+  end
+  local function width(str)
+    if not (win and vim.api.nvim_win_is_valid(win)) then
+      return #str
+    end
+    return vim.api.nvim_eval_statusline(str, { winid = win, maxwidth = 1000 }).width
+  end
+  local left = { '%#NvTabStrip# ' }
+  if opts.icon and opts.icon ~= '' then
+    left[#left + 1] = '%#NvIcon#' .. opts.icon .. ' '
+  end
+  if opts.title and opts.title ~= '' then
+    left[#left + 1] = ('%%#%s#%s%%#NvTabStrip#'):format(opts.title_hl or 'NvTabActive', esc(opts.title))
+  end
+  local left_str = table.concat(left)
+  local hints = {}
+  for _, h in ipairs(opts.hints or {}) do
+    hints[#hints + 1] = (' %%#NvKey# %s %%#NvMuted# %s '):format(esc(h[1]), esc(h[2]))
+  end
+  local win_w = (win and vim.api.nvim_win_is_valid(win)) and vim.api.nvim_win_get_width(win) or 120
+  local room = win_w - width(left_str) - 1
+  local sub = opts.subtitle and opts.subtitle ~= '' and opts.subtitle or nil
+  local keep = sub and (math.min(16, vim.fn.strchars(sub)) + 3) or 0
+  while #hints > 1 and width(table.concat(hints)) + keep > room do
+    hints[#hints] = nil
+  end
+  local sub_str = ''
+  if sub then
+    local max = math.max(0, math.min(40, room - width(table.concat(hints)) - 3))
+    if vim.fn.strchars(sub) > max then
+      sub = max > 1 and (vim.fn.strcharpart(sub, 0, max - 1) .. '…') or ''
+    end
+    if sub ~= '' then
+      sub_str = '  %#NvDim#' .. esc(sub)
+    end
+  end
+  local bar = left_str .. sub_str .. '%#NvTabStrip#%=' .. table.concat(hints)
+  if win and vim.api.nvim_win_is_valid(win) then
+    pcall(vim.api.nvim_set_option_value, 'winbar', bar, { win = win })
+  end
+  return bar
+end
+
 --- Open floats by window, so the close key can close any of them through
 --- its owner (`handle.on_close`, e.g. a dashboard stopping its timer).
 ---@type table<integer, NVUiHandle>
@@ -104,7 +157,7 @@ function NVUi.float(opts)
     width = 1,
     height = 1,
     style = 'minimal',
-    border = opts.border or 'rounded',
+    border = opts.border or 'solid',
     zindex = opts.zindex or 60,
   })
   -- No window-local highlight namespace: an empty namespace leaves `Normal`

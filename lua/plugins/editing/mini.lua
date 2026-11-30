@@ -54,6 +54,7 @@ return {
   },
   {
     'nvim-mini/mini.surround',
+    event = 'VeryLazy',
     opts = {
       silent = true,
     },

@@ -8,7 +8,6 @@ function NVEditing.esc()
     return
   end
 
-  NVSNotifier.hide()
   if NVNotify and NVNotify.dismiss then
     NVNotify.dismiss()
   end
@@ -390,35 +389,23 @@ function NVEditing.keymaps()
     mode = 'n',
   }
 
-  vim.api.nvim_create_autocmd('BufEnter', {
-    pattern = '*',
-    callback = function()
-      if vim.bo.filetype ~= 'snacks_picker_input' then
-        K.map { '<M-BS>', 'Delete word to the left', '<C-w>', mode = 'i', buffer = true }
-      end
+  K.map { '<M-BS>', 'Delete word to the left', '<C-w>', mode = 'i' }
+  K.map {
+    '<M-BS>',
+    'Delete word to the left',
+    function()
+      NVKeys.send('<C-w>', { mode = 'n' })
+      vim.schedule(function()
+        vim.cmd 'redraw'
+      end)
     end,
-  })
-  vim.api.nvim_create_autocmd({ 'FileType' }, {
+    mode = 'c',
+  }
+  vim.api.nvim_create_autocmd('FileType', {
+    group = vim.api.nvim_create_augroup('NV editing_m_bs', { clear = true }),
     pattern = { 'snacks_picker_input', 'delta-input' },
     callback = function()
       K.map { '<M-BS>', 'Delete word to the left', '<C-S-w>', mode = 'i', buffer = true }
-    end,
-  })
-  vim.api.nvim_create_autocmd('CmdlineEnter', {
-    pattern = '*',
-    callback = function()
-      K.map {
-        '<M-BS>',
-        'Delete word to the left',
-        function()
-          NVKeys.send('<C-w>', { mode = 'n' })
-          vim.schedule(function()
-            vim.cmd 'redraw'
-          end)
-        end,
-        mode = 'c',
-        buffer = true,
-      }
     end,
   })
 end

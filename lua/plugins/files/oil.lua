@@ -9,6 +9,12 @@ return {
     {
       '-',
       function()
+        if NVSlots and NVSlots.is_applied and NVSlots.is_applied() then
+          local content = NVSlots.content_win()
+          if content and vim.api.nvim_win_is_valid(content) and vim.api.nvim_get_current_win() ~= content then
+            vim.api.nvim_set_current_win(content)
+          end
+        end
         require('oil').open()
       end,
       desc = 'Edit directory (oil)',

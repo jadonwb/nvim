@@ -211,6 +211,7 @@ function NVQuickfix.setup()
       end
       vim.keymap.set('n', '<', hist 'colder', { buffer = ev.buf, desc = 'Older list' })
       vim.keymap.set('n', '>', hist 'cnewer', { buffer = ev.buf, desc = 'Newer list' })
+      vim.keymap.set('n', 'q', NVQuickfix.toggle, { buffer = ev.buf, nowait = true, desc = 'Close quickfix' })
     end,
   })
 end

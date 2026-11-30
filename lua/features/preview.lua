@@ -189,13 +189,13 @@ local function draw(target)
       width = geo.width,
       height = geo.height,
       style = 'minimal',
-      border = 'single',
+      border = 'solid',
       focusable = false,
       zindex = 41,
-      title = ' preview ',
+      title = { { ' preview ', 'NvPopupTitle' } },
       title_pos = 'center',
     })
-    vim.wo[NVPreview.win].winhighlight = 'FloatBorder:LineNr,Normal:NormalFloat'
+    vim.wo[NVPreview.win].winhighlight = 'Normal:NvRaised,NormalNC:NvRaised,FloatBorder:NvRaisedBorder,FloatTitle:NvPopupTitle'
     vim.wo[NVPreview.win].wrap = false
   else
     vim.api.nvim_win_set_config(NVPreview.win, {

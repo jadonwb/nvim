@@ -7,8 +7,6 @@
 --
 -- Loaded before any feature module, in this order.
 
-require 'types'
-
 require 'core.keymap'
 require 'core.messages'
 require 'core.screen'

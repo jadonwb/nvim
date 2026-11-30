@@ -428,9 +428,7 @@ local function show_qflist(win, name)
   end
   vim.api.nvim_set_current_win(centre)
 
-  if buf ~= vim.api.nvim_win_get_buf(win) then
-    NVSlots.set_buffer(slot, buf)
-  end
+  NVSlots.set_buffer(slot, buf)
   return true
 end
 
@@ -535,8 +533,8 @@ function M.prompt(win, name)
     end)
   end
 
-  vim.wo[win].wrap = true
   NVSlots.set_buffer(slot, buf)
+  vim.wo[win].wrap = true
   return true
 end
 

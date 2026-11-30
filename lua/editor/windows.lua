@@ -93,6 +93,9 @@ end
 
 ---@param winid WinID
 function NVWindows.is_window_floating(winid)
+  if not (winid and vim.api.nvim_win_is_valid(winid)) then
+    return false
+  end
   local win = vim.api.nvim_win_get_config(winid)
   return win.relative ~= ''
 end
@@ -131,7 +134,7 @@ function fn.slot_reposition(action)
   end
   local target
   if action == 'swap' then
-    target = NVWinshift.pick_window()
+    target = NVWinshift and NVWinshift.pick_window and NVWinshift.pick_window()
   else
     local dir = ({ move_left = 'h', move_right = 'l', move_up = 'k', move_down = 'j' })[action]
     target = vim.fn.win_getid(vim.fn.winnr(dir))
@@ -166,6 +169,9 @@ function fn.reposition_windows(opts)
   if #windows == 2 and action == 'swap' then
     vim.cmd 'wincmd r'
   elseif #windows > 1 then
+    if not NVWinshift then
+      return
+    end
     if action == 'swap' then
       NVWinshift.swap()
     elseif action == 'move_left' then
@@ -187,12 +193,14 @@ end
 
 ---@param direction "up"|"down"
 function fn.change_window_width(direction)
-  if direction == 'up' then
-    NVSlots.resize_width(2)
-  elseif direction == 'down' then
-    NVSlots.resize_width(-2)
-  else
+  if direction ~= 'up' and direction ~= 'down' then
     NVMessages.error('Window Width Change: Unexpected direction: ' .. direction)
+    return
+  end
+  if NVSlots and NVSlots.resize_width then
+    NVSlots.resize_width(direction == 'up' and 2 or -2)
+  else
+    vim.cmd(direction == 'up' and 'vertical resize +2' or 'vertical resize -2')
   end
 end
 

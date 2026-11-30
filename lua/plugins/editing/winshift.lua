@@ -1,6 +1,6 @@
 NVWinshift = {
   'sindrets/winshift.nvim',
-  event = 'VimEnter',
+  cmd = 'WinShift',
   opts = {
     highlight_moving_win = true,
     focused_hl_group = 'WinShiftMove',

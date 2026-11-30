@@ -4,6 +4,7 @@ return {
   -- managed file goes through chezmoi instead of writing the deployed copy.
   {
     'alker0/chezmoi.vim',
+    event = { 'BufReadPre', 'BufNewFile' },
     init = function()
       vim.g['chezmoi#use_tmp_buffer'] = 1
       vim.g['chezmoi#source_dir_path'] = vim.env.HOME .. '/.local/share/chezmoi'

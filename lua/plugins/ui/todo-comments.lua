@@ -1,10 +1,7 @@
-NVTodoComments = {
+local NVTodoComments = {
   'folke/todo-comments.nvim',
 
-  -- Highlighting is part of the first screen: loaded with the dashboard
-  -- (VimEnter), not on first use of a todo command. Pickers: <leader>st /
-  -- <leader>sT (snacks).
-  event = 'VimEnter',
+  event = { 'BufReadPost', 'BufNewFile' },
   cmd = { 'TodoQuickFix' },
   opts = {
     keywords = {

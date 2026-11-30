@@ -54,12 +54,14 @@ return {
             end)
           end
 
-          if (opts.folds or {}).enable ~= false and vim.wo.foldmethod ~= 'expr' then
-            vim.wo.foldmethod = 'expr'
-            vim.wo.foldexpr = 'v:lua.vim.treesitter.foldexpr()'
+          if (opts.folds or {}).enable ~= false then
+            for _, win in ipairs(vim.fn.win_findbuf(ev.buf)) do
+              if vim.api.nvim_win_is_valid(win) and vim.wo[win].foldmethod ~= 'expr' then
+                vim.wo[win].foldmethod = 'expr'
+                vim.wo[win].foldexpr = 'v:lua.vim.treesitter.foldexpr()'
+              end
+            end
           end
-
-          _ = lang
         end,
       })
     end,
@@ -104,6 +106,9 @@ return {
         if not (vim.tbl_get(opts, 'move', 'enable') == true) then
           return
         end
+        if not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_buf_is_loaded(buf) or vim.bo[buf].buftype ~= '' then
+          return
+        end
         for method, keymaps in pairs(vim.tbl_get(opts, 'move', 'keys') or {}) do
           for key, query in pairs(keymaps) do
             local what = query:match '@(%w+)'
@@ -139,13 +144,13 @@ return {
 
   {
     'windwp/nvim-ts-autotag',
-    event = { 'BufReadPre', 'BufNewFile' },
+    ft = { 'html', 'xml', 'javascript', 'javascriptreact', 'typescript', 'typescriptreact', 'markdown', 'svelte', 'vue' },
     opts = {},
   },
 
   {
     'nvim-treesitter/nvim-treesitter-context',
-    event = { 'BufReadPre', 'BufNewFile' },
+    cmd = 'TSContext',
     opts = {
       enable = false,
       mode = 'cursor',

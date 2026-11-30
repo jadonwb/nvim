@@ -49,7 +49,14 @@ NVGrugFar = {
       mode = { 'n', 'v' },
       desc = 'Search and Replace in project',
     },
-    { '<localleader>', '<cmd>lua require("which-key").show("\\\\")<cr>', ft = 'grug-far' },
+    {
+      '<localleader>',
+      function()
+        require('which-key').show { keys = vim.g.maplocalleader, loop = false }
+      end,
+      ft = 'grug-far',
+      desc = 'Grug-Far actions',
+    },
   },
 }
 
@@ -92,8 +99,8 @@ function fn.toggle_flag(flag)
 end
 
 function NVGrugFar.autocmds()
-  local keymap = function(key, action)
-    vim.keymap.set({ 'n', 'i' }, key, action, { buffer = true })
+  local keymap = function(key, action, mode)
+    vim.keymap.set(mode or { 'n', 'i' }, key, action, { buffer = true })
   end
 
   vim.api.nvim_create_autocmd('FileType', {
@@ -103,20 +110,25 @@ function NVGrugFar.autocmds()
       -- One instance only: a second :GrugFar used to stack another split in the
       -- editing area.
       local current = vim.api.nvim_get_current_win()
-      pcall(vim.api.nvim_set_option_value, 'winbar', '%#NvPanelBorder# Search & Replace   %#NvChipMuted# q close ', { win = current })
+      if NVUi and NVUi.winbar then
+        NVUi.winbar(current, {
+          icon = '󰛔',
+          title = 'Search & Replace',
+          hints = { { 'q', 'close' }, { '\\', 'actions' } },
+        })
+      end
       for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
         local buf = vim.api.nvim_win_get_buf(win)
         if win ~= current and vim.bo[buf].filetype == filetype then
           pcall(vim.api.nvim_win_close, win, true)
         end
       end
-      -- TODO!: what this do? focuses the replace bar specifically?
       keymap('q', function()
         NVGrugFar.ensure_hidden()
-      end)
+      end, 'n')
       keymap('<Esc>', function()
         NVGrugFar.ensure_hidden()
-      end)
+      end, 'n')
 
       keymap('<A-Up>', function()
         vim.api.nvim_win_set_cursor(vim.fn.bufwinid(0), { 2, 0 })
@@ -142,6 +154,9 @@ end
 
 ---@return boolean
 function NVGrugFar.ensure_hidden()
+  if not package.loaded['grug-far'] then
+    return false
+  end
   local plugin = require 'grug-far'
 
   local success, instance = pcall(plugin.get_instance)
@@ -157,6 +172,14 @@ end
 
 ---@return boolean
 function NVGrugFar.ensure_current_hidden()
+  if not fn.is_active() then
+    return false
+  end
+
+  if not package.loaded['grug-far'] then
+    return false
+  end
+
   local plugin = require 'grug-far'
 
   local success, instance = pcall(plugin.get_instance)
@@ -166,7 +189,9 @@ function NVGrugFar.ensure_current_hidden()
   end
 
   -- Exit insert mode before closing so focus returns to normal mode
-  pcall(vim.api.nvim_feedkeys, vim.api.nvim_replace_termcodes('<Esc>', true, false, true), 'n', true)
+  if vim.fn.mode():sub(1, 1) == 'i' then
+    vim.cmd 'stopinsert'
+  end
 
   instance:close()
 
