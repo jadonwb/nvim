@@ -49,7 +49,7 @@ local tab_wins = vim.api.nvim_tabpage_list_wins(0)
 add('miller splits=' .. tostring(#tab_wins == 3))
 local center_buf = vim.api.nvim_get_current_buf()
 add('miller ft=' .. vim.bo[center_buf].filetype)
-add('miller winbar=' .. tostring(vim.wo[vim.api.nvim_get_current_win()].winbar ~= ''))
+add('miller winbar=' .. tostring(vim.o.showtabline == 2 and NVMiller.top_bar():find('work', 1, true) ~= nil and vim.wo[vim.api.nvim_get_current_win()].winbar == ''))
 
 -- <C-s> must not open a 4th split
 vim.api.nvim_feedkeys(vim.keycode '<C-s>', 'x', false)
@@ -105,8 +105,13 @@ local marks_tab2 = #vim.api.nvim_buf_get_extmarks(vim.api.nvim_get_current_buf()
 vim.api.nvim_feedkeys('g1', 'x', false)
 wait(200)
 local marks_back = #vim.api.nvim_buf_get_extmarks(vim.api.nvim_get_current_buf(), ns, 0, -1, {})
+-- <Esc> clears yellow selection marks without closing Miller
+vim.api.nvim_feedkeys(vim.keycode '<Esc>', 'x', false)
+wait(100)
+local marks_after_esc = #vim.api.nvim_buf_get_extmarks(vim.api.nvim_get_current_buf(), ns, 0, -1, {})
 add('miller tabs2=' .. tostring(NVMiller.tab_count() == 2))
 add('miller tab marks isolated=' .. tostring(marks_tab1 > 0 and marks_tab2 == 0 and marks_back == marks_tab1))
+add('miller esc clears marks=' .. tostring(marks_after_esc == 0 and NVMiller.is_open()))
 add('miller meta=' .. tostring(NVMiller.entry_meta_statusline():find(':', 1, true) ~= nil))
 vim.api.nvim_feedkeys('gT', 'x', false)
 wait(300)
@@ -146,6 +151,7 @@ check 'miller stage copy=true'
 check 'miller parent=true'
 check 'miller tabs2=true'
 check 'miller tab marks isolated=true'
+check 'miller esc clears marks=true'
 check 'miller meta=true'
 check 'miller tabs1=true'
 check 'miller closed=true'
