@@ -40,6 +40,48 @@ local function ancestor_process_named(name)
 end
 
 function M.setup()
+  -- WSL (including over local WezTerm SSH) and native Windows both share the
+  -- Windows host clipboard directly via win32yank.exe without OSC 52 queries.
+  local is_windows = vim.fn.has 'win32' == 1
+  local is_wsl = not is_windows and (vim.uv.os_uname().release or ''):lower():find('microsoft', 1, true) ~= nil
+
+  if is_wsl or is_windows then
+    local bridge = vim.fn.exepath 'win32yank.exe'
+    if bridge == '' then
+      local local_bin = vim.fn.expand '~/.local/bin/win32yank.exe'
+      if vim.fn.executable(local_bin) == 1 then
+        bridge = local_bin
+      end
+    end
+
+    if bridge ~= '' then
+      local function copy_windows(lines, regtype)
+        local text = table.concat(lines, '\n')
+        if regtype == 'V' and lines[#lines] ~= '' then
+          text = text .. '\n'
+        end
+        vim.fn.system({ bridge, '-i', '--crlf' }, text)
+        if vim.v.shell_error ~= 0 then
+          vim.notify('Windows clipboard copy failed', vim.log.levels.ERROR)
+        end
+      end
+
+      vim.g.clipboard = {
+        name = is_wsl and 'WSL Windows clipboard' or 'Windows clipboard',
+        copy = { ['+'] = copy_windows, ['*'] = copy_windows },
+        paste = {
+          ['+'] = { bridge, '-o', '--lf' },
+          ['*'] = { bridge, '-o', '--lf' },
+        },
+        cache_enabled = 0,
+      }
+      if vim.g.omarchy_remote_clipboard_sync ~= false then
+        vim.opt.clipboard:append 'unnamedplus'
+      end
+      return
+    end
+  end
+
   local in_tmux = vim.env.TMUX ~= nil
   local in_ssh = vim.env.SSH_TTY ~= nil or vim.env.SSH_CONNECTION ~= nil
   local in_herdr = vim.env.HERDR_PANE_ID ~= nil or ancestor_process_named 'herdr'
