@@ -11,8 +11,9 @@ return {
     -- host's editor without LSP still formats, so add it here too.
     init = function()
       local bin = vim.fn.stdpath 'data' .. '/mason/bin'
+      local sep = vim.fn.has 'win32' == 1 and ';' or ':'
       if vim.uv.fs_stat(bin) and not vim.env.PATH:find(bin, 1, true) then
-        vim.env.PATH = bin .. ':' .. vim.env.PATH
+        vim.env.PATH = bin .. sep .. vim.env.PATH
       end
     end,
     keys = {
