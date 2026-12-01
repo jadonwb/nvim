@@ -158,31 +158,69 @@ local function count_marks()
   return n
 end
 
+local function show_top_bar()
+  if state.prev_showtabline == nil then
+    state.prev_showtabline = vim.o.showtabline
+    state.prev_tabline = vim.o.tabline
+  end
+  vim.o.showtabline = 2
+  vim.o.tabline = '%!v:lua.NVMiller.top_bar()'
+end
+
+local function restore_top_bar()
+  if state.prev_showtabline ~= nil then
+    vim.o.showtabline = state.prev_showtabline
+    vim.o.tabline = state.prev_tabline or ''
+    state.prev_showtabline = nil
+    state.prev_tabline = nil
+  end
+end
+
+--- Single full-width top bar (rendered via Neovim's tabline while Miller is active).
+---@return string
+function NVMiller.top_bar()
+  if not NVMiller.is_open() then
+    return ''
+  end
+  local dir = vim.fn.fnamemodify(state.dir or '', ':~'):gsub('%%', '%%%%')
+  local left = ('%%#NvTabStrip# %%#NvIcon#󰉋 %%#NvTabActive#%s%%#NvTabStrip#'):format(dir)
+  local hint_spec = {
+    { 'C-h/l', 'dir' },
+    { 'f', 'filter' },
+    { 'SPC', 'mark' },
+    { 'gy/gx/gp', 'stage' },
+    { 'gt/]t', 'tabs' },
+    { '?', 'help' },
+    { 'M-w', 'close' },
+  }
+  local hints = {}
+  for _, h in ipairs(hint_spec) do
+    hints[#hints + 1] = (' %%#NvKey# %s %%#NvMuted# %s '):format(h[1]:gsub('%%', '%%%%'), h[2]:gsub('%%', '%%%%'))
+  end
+  local function width(str)
+    return vim.api.nvim_eval_statusline(str, { use_tabline = true, maxwidth = 1000 }).width
+  end
+  local room = vim.o.columns - width(left) - 2
+  while #hints > 1 and width(table.concat(hints)) > room do
+    hints[#hints] = nil
+  end
+  return left .. '%#NvTabStrip#%=' .. table.concat(hints) .. '%#NvTabStrip#'
+end
+
 local function refresh_winbars(preview_name)
   if not state.open then
     return
   end
-  if valid(state.parent_win) and NVUi and NVUi.winbar then
-    local parent = state.dir and vim.fs.dirname(state.dir) or ''
-    NVUi.winbar(state.parent_win, {
-      icon = '󰉋',
-      title = parent ~= '' and vim.fn.fnamemodify(parent, ':t') or '/',
-    })
+  if valid(state.parent_win) then
+    pcall(vim.api.nvim_set_option_value, 'winbar', '', { win = state.parent_win })
   end
-  if valid(state.center_win) and NVUi and NVUi.winbar then
-    NVUi.winbar(state.center_win, {
-      icon = '󰉋',
-      title = vim.fn.fnamemodify(state.dir or '', ':~'),
-      hints = {
-        { 'C-h/l', 'dir' },
-        { 'f', 'filter' },
-        { 'SPC', 'mark' },
-        { 'gy/gx/gp', 'stage' },
-        { 'gt/]t', 'tabs' },
-        { 'M-w', 'close' },
-      },
-    })
+  if valid(state.center_win) then
+    pcall(vim.api.nvim_set_option_value, 'winbar', '', { win = state.center_win })
   end
+  if is_miller_tab(vim.api.nvim_get_current_tabpage()) then
+    show_top_bar()
+  end
+  pcall(vim.cmd, 'redrawtabline')
   pcall(vim.cmd, 'redrawstatus')
   if valid(state.preview_win) and preview_name ~= nil then
     local label = (preview_name ~= '' and preview_name or 'preview'):gsub('%%', '%%%%')
@@ -984,6 +1022,19 @@ attach_center_keymaps = function(buf)
   map('n', 'gp', paste_staged, 'Paste staged')
   map('n', 'gX', clear_staging, 'Clear marks & staging')
   map('n', 'gu', clear_staging, 'Unstage & clear marks')
+  map('n', '<Esc>', function()
+    if count_marks() > 0 then
+      if state.tabs[state.active_tab] then
+        state.tabs[state.active_tab].marks = {}
+      end
+      refresh_winbars()
+      refresh_stage_marks()
+      return
+    end
+    if NVEditing and NVEditing.esc then
+      NVEditing.esc()
+    end
+  end, 'Clear selection marks')
 
   -- Yazi-style virtual tabs inside Miller (g1-g9 keeps 1-9 free for Vim counts)
   map('n', 'gt', new_miller_tab, 'New Miller tab')
@@ -1116,6 +1167,7 @@ function NVMiller.close(tab, opts)
   save_active_tab()
   state.open = false
   state.filter = ''
+  restore_top_bar()
   if state.preview_timer then
     state.preview_timer:stop()
     state.preview_timer:close()
@@ -1444,6 +1496,16 @@ function NVMiller.setup()
       end
     end,
   })
+  vim.api.nvim_create_autocmd('TabEnter', {
+    group = group,
+    callback = function()
+      if NVMiller.is_open() and is_miller_tab(vim.api.nvim_get_current_tabpage()) then
+        show_top_bar()
+      else
+        restore_top_bar()
+      end
+    end,
+  })
   vim.api.nvim_create_autocmd('TabClosed', {
     group = group,
     callback = function()
@@ -1451,6 +1513,7 @@ function NVMiller.setup()
         state.open = false
         state.tab = nil
         state.filter = ''
+        restore_top_bar()
         if state.preview_win then
           NVPreview.clear_image(state.preview_win)
         end
