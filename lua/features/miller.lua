@@ -1075,9 +1075,13 @@ attach_center_keymaps = function(buf)
     if vim.fn.mode():sub(1, 1) == 'i' then
       vim.cmd 'stopinsert'
     end
-    require('canola').save(nil, function()
+    require('canola').save(nil, function(err)
+      if err then
+        NVMessages.error('Save failed: ' .. tostring(err))
+      end
       if state.open then
         vim.schedule(function()
+          render_parent()
           refresh_winbars()
           refresh_stage_marks()
           update_preview_now()

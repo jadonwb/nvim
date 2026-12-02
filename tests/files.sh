@@ -117,6 +117,24 @@ vim.api.nvim_feedkeys('gT', 'x', false)
 wait(300)
 add('miller tabs1=' .. tostring(NVMiller.tab_count() == 1))
 
+-- Deleting a non-empty directory (`other/`) via dd + save actually removes it from disk
+local cur_buf = vim.api.nvim_get_current_buf()
+for i = 1, vim.api.nvim_buf_line_count(cur_buf) do
+  local e = canola.get_entry_on_line(cur_buf, i)
+  if e and e.name == 'other' then
+    vim.api.nvim_win_set_cursor(0, { i, 0 })
+    break
+  end
+end
+vim.api.nvim_feedkeys('dd', 'x', false)
+wait(100)
+local del_done = false
+canola.save({ confirm = false }, function()
+  del_done = true
+end)
+vim.wait(2000, function() return del_done end)
+add('miller delete nonempty dir=' .. tostring(vim.uv.fs_stat(vim.fn.getcwd() .. '/other') == nil))
+
 -- <A-e> toggles closed and back open
 NVMiller.toggle()
 wait(200)
@@ -154,6 +172,7 @@ check 'miller tab marks isolated=true'
 check 'miller esc clears marks=true'
 check 'miller meta=true'
 check 'miller tabs1=true'
+check 'miller delete nonempty dir=true'
 check 'miller closed=true'
 check 'miller reopened=true'
 

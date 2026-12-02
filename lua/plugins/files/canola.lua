@@ -15,6 +15,7 @@ return {
     vim.g.canola = {
       default_file_explorer = false,
       save = false,
+      delete = { wipe = false, recursive = true },
       keymaps = {
         ['<C-h>'] = false,
         ['<C-j>'] = false,
