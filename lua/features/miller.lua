@@ -1136,7 +1136,7 @@ function NVMiller.is_open()
 end
 
 ---@param tab? integer
----@param opts? { force?: boolean }
+---@param opts? { force?: boolean, reset?: boolean }
 ---@return boolean
 function NVMiller.close(tab, opts)
   local target_tab = tab or state.tab
@@ -1144,6 +1144,7 @@ function NVMiller.close(tab, opts)
     return false
   end
   local force = opts and opts.force
+  local reset = opts and opts.reset
   if not force and state.center_buf and vim.api.nvim_buf_is_valid(state.center_buf) and vim.bo[state.center_buf].modified then
     NVDialogs.select({
       title = 'Unsaved directory changes',
@@ -1156,19 +1157,27 @@ function NVMiller.close(tab, opts)
       if choice == 'Save' then
         require('canola').save(nil, function(err)
           if not err then
-            NVMiller.close(target_tab, { force = true })
+            NVMiller.close(target_tab, { force = true, reset = reset })
           end
         end)
       elseif choice == 'Discard' then
         pcall(function()
           require('canola').discard_all_changes()
         end)
-        NVMiller.close(target_tab, { force = true })
+        NVMiller.close(target_tab, { force = true, reset = reset })
       end
     end)
     return true
   end
-  save_active_tab()
+  if reset then
+    state.tabs = {}
+    state.active_tab = 1
+    state.last_dir = nil
+    state.dir = nil
+    state.stage = { mode = nil, paths = {} }
+  else
+    save_active_tab()
+  end
   state.open = false
   state.filter = ''
   restore_top_bar()
@@ -1223,7 +1232,8 @@ function NVMiller.open(dir, focus_name)
     elseif state.last_dir and vim.uv.fs_stat(state.last_dir) then
       dir = state.last_dir
     else
-      local cur_buf = vim.api.nvim_get_current_buf()
+      local content_win = (NVSlots and NVSlots.content_win and NVSlots.content_win()) or vim.api.nvim_get_current_win()
+      local cur_buf = valid(content_win) and vim.api.nvim_win_get_buf(content_win) or vim.api.nvim_get_current_buf()
       local cur_name = vim.api.nvim_buf_get_name(cur_buf)
       if vim.bo[cur_buf].buftype == '' and cur_name ~= '' then
         dir = vim.fs.dirname(cur_name)
@@ -1460,13 +1470,15 @@ function NVMiller.setup()
       close_hook = function(tab)
         return NVMiller.close(tab, { force = true })
       end,
-      user_close_hook = NVMiller.close,
+      user_close_hook = function(tab)
+        return NVMiller.close(tab, { reset = true })
+      end,
     }
   end
   if NVClose and NVClose.register then
     NVClose.register('miller', function()
       if is_miller_tab(vim.api.nvim_get_current_tabpage()) then
-        return NVMiller.close()
+        return NVMiller.close(nil, { reset = true })
       end
       return false
     end)

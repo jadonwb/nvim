@@ -135,14 +135,22 @@ end)
 vim.wait(2000, function() return del_done end)
 add('miller delete nonempty dir=' .. tostring(vim.uv.fs_stat(vim.fn.getcwd() .. '/other') == nil))
 
--- <A-e> toggles closed and back open
+-- <A-e> toggles closed and back open (preserves dir); <M-w> (reset close) resets so next <A-e> opens at active content file's dir
 NVMiller.toggle()
 wait(200)
 add('miller closed=' .. tostring(not NVMiller.is_open() and not NVTabs.is_temporary()))
 NVMiller.toggle()
 wait(400)
 add('miller reopened=' .. tostring(NVMiller.is_open()))
-NVMiller.close()
+NVClose.consume()
+wait(200)
+vim.cmd('edit ' .. vim.fn.getcwd() .. '/sub/deep/needle.lua')
+wait(200)
+NVMiller.toggle()
+wait(400)
+local after_reset_dir = canola.get_current_dir(vim.api.nvim_get_current_buf()) or ''
+add('miller close resets to content dir=' .. tostring(after_reset_dir:match '/sub/deep/?$' ~= nil))
+NVMiller.close(nil, { reset = true })
 wait(200)
 
 pcall(vim.cmd, 'silent! messages clear')
@@ -175,5 +183,6 @@ check 'miller tabs1=true'
 check 'miller delete nonempty dir=true'
 check 'miller closed=true'
 check 'miller reopened=true'
+check 'miller close resets to content dir=true'
 
 [ "$fail" = 0 ] && echo 'files: pass' || { echo 'files: FAIL'; exit 1; }
