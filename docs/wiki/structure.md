@@ -101,17 +101,17 @@ conditions and contain integration hooks for the plugins they configure.
 
 ## `lua/plugins/`
 
-| Path             | Plugins                                                                         |
-| ---------------- | ------------------------------------------------------------------------------- |
-| `plenary.lua`    | utility library                                                                 |
-| `theme.lua`      | Omarchy-generated colourscheme symlink                                          |
-| `ui/`            | arrowlake, volt, lualine, which-key, mini.icons, mini.hipatterns, todo-comments |
+| Path             | Plugins                                                                                  |
+| ---------------- | ---------------------------------------------------------------------------------------- |
+| `plenary.lua`    | utility library                                                                          |
+| `theme.lua`      | Omarchy-generated colourscheme symlink                                                   |
+| `ui/`            | arrowlake, volt, lualine, which-key, mini.icons, mini.hipatterns, todo-comments          |
 | `editing/`       | blink.cmp, mini.ai, mini.surround, nvim-spider, ts-comments, guess-indent, ufo, winshift |
-| `files/`         | nvim-tree, canola, fff, chezmoi, grug-far                                       |
-| `snacks/`        | snacks core, picker, dashboard, lazygit                                         |
-| `git/`           | gitsigns, diffview                                                              |
-| `lsp/`           | lspconfig, mason, conform, nvim-lint, treesitter, lazydev                       |
-| `lsp/languages/` | per-language specs (C/C++, markdown, Rust)                                      |
+| `files/`         | nvim-tree, canola, fff, chezmoi, grug-far                                                |
+| `snacks/`        | snacks core, picker, dashboard, lazygit                                                  |
+| `git/`           | gitsigns, diffview                                                                       |
+| `lsp/`           | lspconfig, mason, conform, nvim-lint, treesitter, lazydev                                |
+| `lsp/languages/` | per-language specs (C/C++, markdown, Rust)                                               |
 
 ## `lua/types.lua`
 
