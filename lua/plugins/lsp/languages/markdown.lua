@@ -3,6 +3,16 @@ return {
     'jadonwb/render-markdown.nvim',
     branch = 'custom',
     ft = 'markdown',
+    keys = {
+      {
+        '<leader>mt',
+        function()
+          require('render-markdown.table').enter_at_cursor(0, 0)
+        end,
+        ft = 'markdown',
+        desc = 'Enter table mode',
+      },
+    },
     cond = function()
       return require('config.profile').wants 'markdown'
     end,
@@ -63,6 +73,7 @@ return {
         pipe_table = {
           enabled = true,
           grid = true,
+          interactive = true,
           cell = 'fit',
           max_table_width = 80,
           alignment_indicator = '┅',

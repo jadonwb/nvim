@@ -104,6 +104,7 @@ local SPECIAL = {
   mason = ' Mason ',
   ['grug-far'] = ' Search & Replace ',
   diffview = ' Diff ',
+  ['markdown.table_cell'] = ' Table Cell ',
 }
 
 local function file_component()
