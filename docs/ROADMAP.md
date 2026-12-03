@@ -86,6 +86,9 @@ internal AI assistant integration to sanity-check analysis and methodology.
 
 ### Plotting & UI Inspection
 - [ ] Integrate inline plot rendering (`matplotlib`, `ggplot2`, etc.) with the existing `vim.ui.img` / preview infrastructure.
+- [ ] Explore evolving our `jadonwb/render-markdown.nvim` fork (`custom` branch — currently providing fixed-width wrapped tables, modal cell navigation, and anchored float cell editing) into a broader in-buffer rendering / notebook engine (potential rename, e.g., `render-stuff.nvim`):
+  - Render `.csv` / `.tsv` files through the same interactive wrapped-table engine for in-buffer data inspection, editing, and quick analysis in statistics/data-science/ML workflows.
+  - Add native inline image and plot rendering once Neovim 0.13 image support lands, unifying prose, tables, CSVs, and notebook cell outputs in one buffer engine.
 - [ ] Explore custom **Volt** UI panels ([`lua/plugins/ui/volt.lua`](../lua/plugins/ui/volt.lua)) for interactive data inspection:
   - Data frame summary / column stats table.
   - Regression output / diagnostics table.
