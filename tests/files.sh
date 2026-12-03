@@ -12,6 +12,7 @@ printf 'hello world\n' >"$tmp/work/alpha.txt"
 printf 'nested target\n' >"$tmp/work/sub/deep/needle.lua"
 printf 'other file\n' >"$tmp/work/other/beta.txt"
 printf '\x00\x01\x02binary' >"$tmp/work/blob.bin"
+printf '%%PDF-1.7\n1 0 obj\nstream\n\x00\n\x01endstream\n' >"$tmp/work/doc.pdf"
 
 export XDG_STATE_HOME="$tmp/state"
 cd "$tmp/work"
@@ -38,7 +39,11 @@ local dir_text = table.concat(vim.api.nvim_buf_get_lines(pbuf, 0, -1, false), '\
 add('preview dir=' .. tostring(dir_text:find('deep', 1, true) ~= nil))
 NVPreview.render_into(pbuf, pwin, vim.fn.getcwd() .. '/blob.bin')
 local bin_text = table.concat(vim.api.nvim_buf_get_lines(pbuf, 0, -1, false), '\n')
-add('preview bin=' .. tostring(bin_text:find('Binary file', 1, true) ~= nil))
+add('preview bin=' .. tostring(bin_text:find('BIN file', 1, true) ~= nil))
+local ok_pdf = pcall(NVPreview.render_into, pbuf, pwin, vim.fn.getcwd() .. '/doc.pdf')
+local pdf_text = table.concat(vim.api.nvim_buf_get_lines(pbuf, 0, -1, false), '\n')
+add('preview pdf safe=' .. tostring(ok_pdf and pdf_text:find('PDF', 1, true) ~= nil))
+add('external detect=' .. tostring(NVFS.is_external_file(vim.fn.getcwd() .. '/doc.pdf') and NVFS.is_external_file(vim.fn.getcwd() .. '/blob.bin') and not NVFS.is_external_file(vim.fn.getcwd() .. '/alpha.txt')))
 pcall(vim.api.nvim_buf_delete, pbuf, { force = true })
 
 -- 3. Miller temporary tab: open, registered in NVTabs, 3 splits, <C-l> on file is no-op, <C-l> on dir enters, staging copy, <C-h> returns
@@ -166,6 +171,8 @@ check() { if ! grep -qx -- "$1" <<<"$got"; then printf 'FAIL: missing %s\n' "$1"
 check 'tree slot=true'
 check 'preview dir=true'
 check 'preview bin=true'
+check 'preview pdf safe=true'
+check 'external detect=true'
 check 'miller open=true'
 check 'miller splits=true'
 check 'miller ft=canola'

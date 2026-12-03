@@ -99,6 +99,24 @@ NVSPickers.actions = {
   bufdelete = function(picker)
     NVSPickers.bufdelete(picker)
   end,
+  jump = function(picker, item, action)
+    local path = item and (item.file or (Snacks and Snacks.picker.util.path(item))) or nil
+    if path and not item.buf and NVFS and NVFS.is_external_file and NVFS.is_external_file(path) then
+      picker:close()
+      NVFS.open_external(path)
+      return
+    end
+    return require('snacks.picker.actions').jump(picker, item, action)
+  end,
+  confirm = function(picker, item, action)
+    local path = item and (item.file or (Snacks and Snacks.picker.util.path(item))) or nil
+    if path and not item.buf and NVFS and NVFS.is_external_file and NVFS.is_external_file(path) then
+      picker:close()
+      NVFS.open_external(path)
+      return
+    end
+    return require('snacks.picker.actions').confirm(picker, item, action)
+  end,
 }
 
 function NVSPickers.bufdelete(picker)
