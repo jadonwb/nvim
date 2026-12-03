@@ -520,6 +520,10 @@ local function open_or_enter()
     load_dir(full)
     return
   end
+  if NVFS and NVFS.is_external_file and NVFS.is_external_file(full) then
+    NVFS.open_external(full)
+    return
+  end
   NVMiller.close()
   if NVSlots and NVSlots.open_file then
     NVSlots.open_file(full)

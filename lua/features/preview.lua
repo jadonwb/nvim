@@ -152,12 +152,17 @@ local function set_buf_lines(buf, win, lines, ft, highlights)
   if not vim.api.nvim_buf_is_valid(buf) then
     return
   end
+  -- Guarantee no item contains embedded newlines (e.g. from NUL bytes in binary files).
+  local clean = {}
+  for i, l in ipairs(lines) do
+    clean[i] = type(l) == 'string' and l:gsub('[\r\n]', ' ') or ''
+  end
   vim.api.nvim_buf_clear_namespace(buf, PREVIEW_NS, 0, -1)
   -- Clear filetype before replacing lines so plugins like render-markdown
   -- drop stale extmarks before re-attaching on the new content.
   vim.bo[buf].filetype = ''
   vim.bo[buf].modifiable = true
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, clean)
   vim.bo[buf].modifiable = false
   vim.bo[buf].filetype = ft or 'text'
   if valid(win) then
@@ -177,7 +182,7 @@ local function read_binary_head(path)
   if not fd then
     return nil
   end
-  local chunk = fd:read(1024) or ''
+  local chunk = fd:read(4096) or ''
   fd:close()
   return chunk
 end
@@ -487,13 +492,16 @@ function NVPreview.render_into(buf, win, path, opts)
     return true
   end
 
-  -- 4. Binary check
+  -- 4. Binary / non-text check (catches PDFs/office docs/media even when image rendering is unavailable)
   local head = read_binary_head(path)
-  if is_binary(head) then
+  if is_binary(head) or (NVFS and NVFS.is_external_file and NVFS.is_external_file(path)) then
+    local label = ext ~= '' and (ext:upper() .. ' file') or 'Binary file'
     set_buf_lines(buf, win, {
-      ('  Binary file · %s'):format(format_bytes(st.size)),
+      ('  %s · %s'):format(label, format_bytes(st.size)),
       '',
       '  ' .. vim.fn.fnamemodify(path, ':~:.'),
+      '',
+      '  Press <CR> to open externally.',
     }, 'text')
     return true
   end

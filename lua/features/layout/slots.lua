@@ -917,6 +917,10 @@ end
 ---@param path string
 ---@param opts? { line?: integer, col?: integer }
 function NVSlots.open_file(path, opts)
+  if NVFS and NVFS.is_external_file and NVFS.is_external_file(path) then
+    NVFS.open_external(path)
+    return
+  end
   local win = NVSlots.content_win()
   api.nvim_set_current_win(win)
   vim.cmd('edit ' .. vim.fn.fnameescape(path))
