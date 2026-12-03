@@ -41,6 +41,24 @@ function NVUIToggles.keymaps()
   map_toggle('<leader>ug', t.indent())
   map_toggle('<leader>uS', t.scroll())
   map_toggle('<leader>uh', t.inlay_hints())
+  map_toggle(
+    '<leader>um',
+    t.new {
+      name = 'Render Markdown',
+      get = function()
+        if not package.loaded['render-markdown'] then
+          return false
+        end
+        return require('render-markdown.api').get()
+      end,
+      set = function(state)
+        local ok, api = pcall(require, 'render-markdown.api')
+        if ok then
+          api.set(state)
+        end
+      end,
+    }
+  )
 
   local map = vim.keymap.set
 
@@ -52,7 +70,8 @@ function NVUIToggles.keymaps()
     vim.treesitter.inspect_tree()
     vim.api.nvim_input 'I'
   end, { desc = 'Inspect Tree' })
-  map('n', '<leader>ur', '<Cmd>nohlsearch<Bar>diffupdate<Bar>normal! <C-L><CR>', { desc = 'Redraw / Clear hlsearch / Diff Update' })
+  map('n', '<leader>ur', '<Cmd>nohlsearch<Bar>diffupdate<Bar>normal! <C-L><CR>',
+    { desc = 'Redraw / Clear hlsearch / Diff Update' })
   map('n', '<leader>uC', function()
     Snacks.picker.colorschemes()
   end, { desc = 'Colorschemes' })
