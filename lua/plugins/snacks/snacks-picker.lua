@@ -145,8 +145,8 @@ function NVSPickers.copy_path(item, fmt)
   end
   local result = NVFS.format(item.file, fmt)
   if result ~= nil then
-    NVClipboard.yank(result)
-    vim.notify('Copied: ' .. result, vim.log.levels.INFO)
+    vim.fn.setreg('+', result)
+    NVMessages.info('Copied: ' .. result)
   end
 end
 

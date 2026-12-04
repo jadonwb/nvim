@@ -35,6 +35,7 @@ function NVNotify.add(level, msg, opts)
     level = level,
     msg = tostring(msg),
     title = opts.title,
+    source = opts.source,
     time = os.date '%H:%M:%S',
     read = false,
   }
@@ -73,6 +74,19 @@ function NVNotify.anchor()
     return pos[1], pos[2] + vim.api.nvim_win_get_width(win)
   end
   return 0, vim.o.columns
+end
+
+--- Total vertical rows currently occupied by active toasts (including borders
+--- and gaps), so ui2's corner message window can sit below them without overlap.
+---@return integer
+function NVNotify.stack_height()
+  local h = 0
+  for _, t in ipairs(toasts) do
+    if vim.api.nvim_win_is_valid(t.win) then
+      h = h + vim.api.nvim_win_get_height(t.win) + 2 + TOAST_GAP
+    end
+  end
+  return h
 end
 
 local function restack()
@@ -307,7 +321,7 @@ function NVNotify.clear()
   entry.read = true
   NVNotify.unread = 0
   if NVNotify.handle and NVNotify.handle.buf and vim.api.nvim_buf_is_valid(NVNotify.handle.buf) then
-    vim.api.nvim_buf_clear_namespace(NVNotify.handle.buf, NVNotify.handle.ns, 0, -1)
+    vim.api.nvim_buf_clear_namespace(NVNotify.handle.buf, ns, 0, -1)
   end
   NVNotify.render()
 end

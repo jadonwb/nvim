@@ -40,7 +40,7 @@ conditions and contain integration hooks for the plugins they configure.
 | `core.lua`                                                                      | requires the building blocks in order                                                  |
 | `keymap.lua`                                                                    | `K.map` and the `NVKeymaps` key constants (single registry)                            |
 | `messages.lua`                                                                  | `NVMessages`: notify / pager / echo API                                                |
-| `screen.lua`, `borders.lua`, `icons.lua`, `fs.lua`, `clipboard.lua`, `keys.lua` | geometry, border styles, icon lookups, path / clipboard / key helpers                  |
+| `screen.lua`, `borders.lua`, `icons.lua`, `fs.lua`, `keys.lua` | geometry, border styles, icon lookups, path / key helpers                  |
 | `environment.lua`                                                               | startup facts (purpose, host, files, close policy)                                     |
 | `close.lua`                                                                     | cooperative close chain with a priority order                                          |
 | `tabs.lua`                                                                      | tab-type registry (diffview and compare temporary tabs)                                |
@@ -89,7 +89,6 @@ conditions and contain integration hooks for the plugins they configure.
 | `opencode/agent.lua`, `transcript.lua`             | sending prompts, the transcript view                                                      |
 | `opencode/context.lua`, `prompt_lsp.lua`           | prompt references and its in-process language server                                      |
 | `opencode/requests.lua`, `pickers.lua`             | permission / form answers; model, agent, skill pickers                                    |
-| `opencode/rpc.lua`                                 | OpenCode CLI RPC transport; its location and decode helpers serve the session store       |
 | `quickfix.lua`                                     | the quickfix list: producers, navigation ([quickfix](quickfix.md))                        |
 | `extras.lua`                                       | language extras dashboard                                                                 |
 | `extras_runtime.lua`                               | tool/parser installation and live tooling updates                                         |
@@ -124,8 +123,7 @@ Shared LuaLS type aliases (`BufID`, `WinID`, etc.).
 | `after/ftplugin/`                                   | buffer-local defaults for specific filetypes                                                                   |
 | `scripts/gen-keymaps.sh`, `scripts/gen-keymaps.lua` | regenerate `docs/wiki/keymaps.md`                                                                              |
 | `scripts/shot.sh`, `scripts/ansi2svg.py`            | tmux pane → PNG with theme colours                                                                             |
-| `tests/*.sh`                                        | headless suites: layout, session, notify, lsp-ui, bridge, rpc, launch, extras, ui2, compat, dashboard, restart |
-| `tests/opencode/*.lua`                              | OpenCode RPC and bridge units                                                                                  |
+| `tests/*.sh`                                        | headless suites: layout, session, notify, lsp-ui, bridge, rpc, launch, extras, ui2, compat, dashboard, restart, files |
 | `docs/wiki/`                                        | this wiki                                                                                                      |
 | `docs/ROADMAP.md`                                   | planned enhancements and TODOs                                                                                 |
 | `docs/archive/`                                     | refactor design notes and review history                                                                       |

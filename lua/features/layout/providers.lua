@@ -302,7 +302,7 @@ function M.lsp(win, slot)
   if #clients == 0 then
     lines[#lines + 1] = { { 'no servers attached', 'NvMuted' } }
   end
-  local progress = NVMessages.progress_current and NVMessages.progress_current()
+  local progress = NVProgress and NVProgress.current()
   for _, c in ipairs(clients) do
     local busy = progress and progress.client == c.name
     lines[#lines + 1] = P.row(

@@ -5,13 +5,20 @@
 -- features/opencode/client.lua), and the attach/switch/detach picker. Feature modules ask it for the current session
 -- and use the result for their own scoping.
 --
--- Transport mechanics live in editor.features.opencode-rpc; everything here is
--- session identity and selection.
+-- Session identity and selection; service requests live in features/opencode/client.lua.
 NVOpenCodeSession = {}
 local M = NVOpenCodeSession
 
-local rpc = require 'features.opencode.rpc'
 local fn = {}
+
+local function tab_cwd()
+  return vim.fn.getcwd(-1, 0)
+end
+
+local function decode_json(text)
+  local ok, decoded = pcall(vim.json.decode, text or '')
+  return ok and decoded or nil
+end
 
 local function notify(msg, level)
   vim.notify(msg, level, { title = 'OpenCodeSession' })
@@ -38,7 +45,7 @@ function fn.read_attachments()
   if not ok or type(lines) ~= 'table' or #lines == 0 then
     return {}
   end
-  local decoded = rpc._internal.decode(table.concat(lines, '\n'))
+  local decoded = decode_json(table.concat(lines, '\n'))
   if type(decoded) ~= 'table' then
     return {}
   end
@@ -79,7 +86,7 @@ end
 
 --- Normalized cwd key for this tab.
 function fn.attachment_key(location)
-  return vim.fs.normalize(location or rpc.location())
+  return vim.fs.normalize(location or tab_cwd())
 end
 
 --- Stored session id for a directory, or nil.
@@ -279,7 +286,7 @@ end
 --- runs (missing key, id not in this cwd's list, or an empty store). callback
 --- receives { id, title } or nil when no session is attached.
 function M.ensure(callback)
-  local location = rpc.location()
+  local location = tab_cwd()
   local stored = M.stored_id(location)
   fn.session_list(location, function(sessions, err)
     if err then
@@ -316,7 +323,7 @@ end
 
 --- Attach, switch, or detach the session for this tab directory.
 function M.open_picker()
-  local location = rpc.location()
+  local location = tab_cwd()
   local stored = M.stored_id(location)
   fn.session_list(location, function(sessions, err)
     if err then

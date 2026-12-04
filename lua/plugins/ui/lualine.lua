@@ -272,10 +272,10 @@ return {
         },
         {
           function()
-            return (NVMessages and NVMessages.progress_hl) or ''
+            return (NVProgress and NVProgress.hl) or ''
           end,
           cond = function()
-            return not lsp_panel_open() and NVMessages and type(NVMessages.progress_hl) == 'string' and NVMessages.progress_hl ~= ''
+            return not lsp_panel_open() and NVProgress and type(NVProgress.hl) == 'string' and NVProgress.hl ~= ''
           end,
           padding = { left = 0, right = 1 },
         },

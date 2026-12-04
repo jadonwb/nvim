@@ -95,8 +95,8 @@ function fn.yank_path(fmt)
   end
 
   if result then
-    NVClipboard.yank(result)
-    vim.notify('Yanked: ' .. result, vim.log.levels.INFO)
+    vim.fn.setreg('+', result)
+    NVMessages.info('Yanked: ' .. result)
   end
 end
 
@@ -116,12 +116,12 @@ end
 function fn.toggle_tabs()
   local current = vim.opt.listchars:get()
   if current.tab == '» ' then
-    vim.notify('Disabled **Tabs**', vim.log.levels.WARN, { title = 'Tabs' })
+    NVMessages.warn('Disabled Tabs', { title = 'Tabs' })
     vim.opt.listchars:append {
       tab = '  ',
     }
   else
-    vim.notify('Enabled **Tabs**', vim.log.levels.INFO, { title = 'Tabs' })
+    NVMessages.info('Enabled Tabs', { title = 'Tabs' })
     vim.opt.listchars:append {
       tab = '» ',
     }
