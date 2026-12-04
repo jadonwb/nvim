@@ -30,7 +30,29 @@ local function lazygit_view(mode)
   Snacks.lazygit.open { args = { mode }, win = { style = 'lazygit_view' } }
 end
 
+local function find_lazygit_term()
+  if not (Snacks and Snacks.terminal and Snacks.terminal.list) then
+    return nil
+  end
+  for _, term in ipairs(Snacks.terminal.list()) do
+    if term:valid() and term.win and vim.api.nvim_win_is_valid(term.win) and NVSTerminal.is_app('lazygit', term.buf) == true then
+      return term
+    end
+  end
+  return nil
+end
+
 function NVSLazygit.show()
+  local term = find_lazygit_term()
+  if term then
+    if vim.api.nvim_get_current_win() == term.win then
+      term:hide()
+    else
+      vim.api.nvim_set_current_win(term.win)
+      vim.cmd.startinsert()
+    end
+    return
+  end
   Snacks.lazygit()
 end
 
@@ -117,6 +139,6 @@ return {
     },
   },
   keys = {
-    { '<M-g>', NVSLazygit.show, mode = { 'n', 'i', 'v' }, desc = 'Lazygit' },
+    { '<M-g>', NVSLazygit.show, mode = { 'n', 'i', 'v', 't' }, desc = 'Lazygit' },
   },
 }
