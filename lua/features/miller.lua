@@ -103,11 +103,18 @@ local function ensure_canola_hooks()
         cb(true)
         return
       end
-      local lines = {}
-      local max_show = 12
+      local action_hl = {
+        CREATE = 'NvChipGreenSoft',
+        DELETE = 'NvChipRedSoft',
+        MOVE = 'NvChipYellowSoft',
+        COPY = 'NvChipBlueSoft',
+        CHANGE = 'NvChipPurpleSoft',
+      }
+      local items = {}
+      local max_show = 14
       for i, action in ipairs(actions) do
         if i > max_show then
-          lines[#lines + 1] = ('… and %d more'):format(#actions - max_show)
+          items[#items + 1] = { text = ('… and %d more'):format(#actions - max_show), text_hl = 'NvMuted' }
           break
         end
         local adapter = util.get_adapter_for_action(action)
@@ -117,15 +124,28 @@ local function ensure_canola_hooks()
         else
           line = adapter.render_action(action)
         end
-        lines[#lines + 1] = vim.trim((line or ''):gsub('\n', ''))
+        local clean = vim.trim((line or ''):gsub('\n', '')):gsub(' %-> ', ' → ')
+        local verb, rest = clean:match '^(%u+)%s+(.+)$'
+        if verb and rest then
+          items[#items + 1] = {
+            badge = verb,
+            badge_hl = action_hl[verb] or 'NvChipMutedSoft',
+            text = rest,
+            text_hl = 'NvTitle',
+          }
+        else
+          items[#items + 1] = { text = clean, text_hl = 'NvTitle' }
+        end
       end
       NVDialogs.select({
         title = ('Apply %d filesystem change%s?'):format(#actions, #actions == 1 and '' or 's'),
-        message = table.concat(lines, '\n'),
+        title_icon = '󰉋',
+        items = items,
+        center = true,
         options = { 'Apply', 'Cancel' },
         shortcuts = { y = 'Apply', a = 'Apply', n = 'Cancel', c = 'Cancel' },
         initial_index = 1,
-        min_width = 48,
+        min_width = 52,
       }, function(choice)
         cb(choice == 'Apply')
       end)
