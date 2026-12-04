@@ -51,6 +51,16 @@ renderer.
     unsaved-changes exit prompts.
 - [x] Added regression suite [`tests/files.sh`](../tests/files.sh) covering
       `nvim-tree` slot, Miller nav/tabs/marks/staging, and preview rendering.
+- [ ] **Follow-up — Miller git status indicators:** `canola.nvim`'s
+      `lua/canola/git.lua` only wraps `git add`/`rm`/`mv` on file mutations and
+      does not render git status. Add lightweight async
+      `git status --porcelain=v1 -z` rendering in
+      [`lua/features/miller.lua`](../lua/features/miller.lua) (separate extmark
+      namespace alongside `refresh_stage_marks()`):
+  - Right-aligned status badges per entry (`M`, `A`, `D`, `R`, `?`, etc. with
+    diagnostic/git highlights) plus directory rollup indicators when a
+    subdirectory contains changes.
+  - Optional current branch chip in `NVMiller.top_bar()`.
 
 ### 2b. Preview Enhancements
 
@@ -80,6 +90,61 @@ Current integration lives in `lua/features/opencode/` and is documented in
 [`docs/wiki/opencode.md`](wiki/opencode.md) (which already tags internal
 sessions with `metadata.origin = "nvim"`).
 
+### Observability, Logging & Neovim 0.13 `vim.log` Foundation
+
+Completed prep (`511890c`, `2ff1c33`):
+
+- [x] Pruned dead/over-abstracted modules (`opencode/rpc.lua`,
+      `core/clipboard.lua`, leftover Snacks notifier styles) and decoupled LSP
+      progress into standalone `NVProgress`
+      ([`lua/features/lsp/progress.lua`](../lua/features/lsp/progress.lua)).
+- [x] Audited `NVMessages`, `NVNotify`, and `ui2`: added runtime
+      `NVMessages.get_level()` / `set_level()`, `source` metadata and
+      `NVNotify.stack_height()` (preventing `ui2` `msg` / toast overlap),
+      mirrored `rpc_error` into `NVNotify`, and suppressed routine interactive
+      Vim popups (`E21`, `E353`, `E384`/`E385`, `E486`, `E490`, `E553`, search
+      wrap).
+
+Remaining before/alongside Phase 3:
+
+- [ ] **Neovim 0.13 `vim.log` + 0.12 compat polyfill:**
+  - Add a 0.12 `vim.log` polyfill in
+    [`lua/core/compat.lua`](../lua/core/compat.lua) (`vim.log.new`,
+    `set_level`, `get_level`, file-backed under `stdpath('log')/<name>.log`) so
+    the config calls 0.13's API directly now and drops the polyfill when 0.12
+    support is removed.
+  - Add a small `NVLog` registry (`lua/core/log.lua`) owning scoped loggers
+    (`nv-config`, `nv-opencode`, `nv-bridge`, `nv-layout`), separating
+    file-backed diagnostic logs from user-facing `NVNotify` toasts.
+  - Add `:NVLog [level|open|status|clear]` to inspect log paths/levels, open
+    log files in a buffer, and raise verbosity at runtime without flooding the
+    UI.
+- [ ] **Phase 3 observability hooks & inspection commands:**
+  - [`lua/features/bridge/init.lua`](../lua/features/bridge/init.lua): wrap
+    inbound `NVBridge.*` entry points with an audit dispatcher logging
+    `{ action, args, ok, err, duration_ms }` to `nv-bridge`, keeping a small
+    in-memory ring buffer of recent agent actions, emitting
+    `User NVBridgeAction`, and returning structured `{ ok, error, data }`
+    results for richer agent control tools.
+  - [`lua/features/bridge/registry.lua`](../lua/features/bridge/registry.lua):
+    log bound-session list changes at `DEBUG` and write/prune failures at
+    `WARN` (instead of silent `pcall`).
+  - [`lua/features/opencode/client.lua`](../lua/features/opencode/client.lua):
+    log discovery attempts, HTTP method/path/status/latency (never
+    credentials), SSE state transitions, heartbeat timeouts, reconnect backoff,
+    and malformed SSE JSON frames.
+  - [`lua/features/opencode/sessions.lua`](../lua/features/opencode/sessions.lua)
+    & [`requests.lua`](../lua/features/opencode/requests.lua): log
+    track/untrack, busy/idle transitions, pending catch-up, and (at `TRACE`)
+    handled vs. ignored events.
+  - [`lua/core/close.lua`](../lua/core/close.lua) &
+    [`lua/features/layout/slots.lua`](../lua/features/layout/slots.lua): log
+    failed close handlers at `WARN`, winning close handler at `DEBUG`, and
+    `NVSlots.repair()` / `enforce()` / `check_room()` at `DEBUG`/`TRACE`.
+  - Extend `:NVAgent` with `status` and `bridge` subcommands dumping server
+    state, bound sessions, registry JSON, and recent inbound `NVBridge` calls
+    via `NVMessages.pager`.
+
 ### Agent & Config Separation (Neovim + chezmoi OpenCode config)
 
 - [ ] Define a dedicated custom **internal Neovim agent** in the chezmoi
@@ -89,10 +154,6 @@ sessions with `metadata.origin = "nvim"`).
 - [ ] Decouple **external / heavy agentic sessions** from Neovim control tools
       (or make control opt-in), while preserving the existing snippet/context
       sending workflow (`@path:a-b`, `<leader>ai`, `<leader>aI`, `<leader>ad`).
-- [ ] Enhance logging, tracing, and debug inspection for the internal agent and
-      RPC bridge (`lua/features/opencode/rpc.lua`, `client.lua`,
-      `transcript.lua`) so agent-driven Neovim actions are easy to inspect and
-      debug.
 
 ### Fast In-Editor AI Workflows
 
