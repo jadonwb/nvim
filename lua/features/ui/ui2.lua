@@ -17,6 +17,17 @@ local message_filters = {
     '%d+ lines? [<>]ed %d+ times?',
     'Already at newest change',
     'Already at oldest change',
+    -- Routine interactive Vim feedback (non-modifiable, search misses/wraps,
+    -- empty register, no folds, end of quickfix): suppress popups completely.
+    'E21:',
+    'E353:',
+    'E384:',
+    'E385:',
+    'E486:',
+    'E490:',
+    'E553:',
+    'search hit BOTTOM, continuing at TOP',
+    'search hit TOP, continuing at BOTTOM',
   },
 }
 
@@ -89,7 +100,7 @@ local function setup()
   -- Filter live messages before ui2 routes or renders them.
   local orig_msg_show = messages.msg_show
   -- Warnings and errors are mirrored into the notification centre; command
-  -- output, search counts, and routine editing notices stay in the message area.
+  -- output stays in the message area.
   local mirrored = {
     wmsg = { level = vim.log.levels.WARN },
     emsg = { level = vim.log.levels.ERROR },
@@ -97,29 +108,6 @@ local function setup()
     echoerr = { level = vim.log.levels.ERROR },
     rpc_error = { level = vim.log.levels.ERROR, title = 'RPC' },
   }
-
-  -- Routine interactive Vim feedback that Neovim classifies as emsg/wmsg:
-  -- keep these in ui2's transient msg popup instead of firing red error toasts.
-  local transient_patterns = {
-    'E21:', -- Cannot make changes, 'modifiable' is off
-    'E353:', -- Nothing in register
-    'E384:', -- search hit TOP without match
-    'E385:', -- search hit BOTTOM without match
-    'E486:', -- Pattern not found
-    'E490:', -- No fold found
-    'E553:', -- No more items
-    'search hit BOTTOM, continuing at TOP',
-    'search hit TOP, continuing at BOTTOM',
-  }
-
-  local function is_transient_notice(text)
-    for _, pat in ipairs(transient_patterns) do
-      if text:find(pat, 1, true) then
-        return true
-      end
-    end
-    return false
-  end
 
   messages.msg_show = function(kind, content, replace_last, history, append, id, trigger)
     if should_filter_message(kind, content, id) then
@@ -132,18 +120,16 @@ local function setup()
         text[#text + 1] = chunk[2] or ''
       end
       local joined = table.concat(text)
-      if not is_transient_notice(joined) then
-        -- Errors and warnings become notifications (toast + centre) instead of
-        -- ui2's own message window; :messages still has them.
-        local ok = pcall(function()
-          require('features.ui.notify').add(route.level, joined, {
-            title = route.title,
-            source = 'ui2.' .. kind,
-          })
-        end)
-        if ok then
-          return
-        end
+      -- Errors and warnings become notifications (toast + centre) instead of
+      -- ui2's own message window; :messages still has them.
+      local ok = pcall(function()
+        require('features.ui.notify').add(route.level, joined, {
+          title = route.title,
+          source = 'ui2.' .. kind,
+        })
+      end)
+      if ok then
+        return
       end
     end
     return orig_msg_show(kind, content, replace_last, history, append, id, trigger)
@@ -193,7 +179,7 @@ local function setup()
           cfg.width = math.min(cfg.width, math.floor(vim.o.columns * 0.5))
           pcall(vim.api.nvim_win_set_config, win, cfg)
           vim.wo[win].wrap = true
-          vim.wo[win].winhighlight = 'Normal:NvRaised,FloatBorder:NvRaisedBorder'
+          vim.wo[win].winhighlight = 'Normal:NvRaised,FloatBorder:NvRaisedBorder,Search:None,IncSearch:None'
           local ok_h, th = pcall(vim.api.nvim_win_text_height, win, {})
           if ok_h then
             pcall(vim.api.nvim_win_resize, win, -1, math.min(th.all, math.floor(vim.o.lines * 0.3)), {})
