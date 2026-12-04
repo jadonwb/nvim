@@ -31,6 +31,18 @@ add('emsg target=' .. tostring(cfg.targets.emsg))
 local timeout = vim.fn.has 'nvim-0.13' == 1 and vim.o.messagesopt:match 'timeout:(%d+)' or (cfg.msg and cfg.msg.timeout)
 add('timeout=' .. tostring(timeout))
 add('cmdline pinned=' .. tostring(require('vim._core.ui2.cmdline').__nv_pinned == true))
+
+-- Routine Vim editing notices (e.g. E21 modifiable off) stay in ui2 msg, not NVNotify error toasts;
+-- rpc_error is mirrored into NVNotify with source metadata.
+require('features.ui.notify').install()
+local before = #NVNotify.store
+local ui2_msg = require 'vim._core.ui2.messages'
+pcall(ui2_msg.msg_show, 'emsg', { { 0, "E21: Cannot make changes, 'modifiable' is off", 0 } }, false, true, false, nil, nil)
+add('transient emsg not toasted=' .. tostring(#NVNotify.store == before))
+pcall(ui2_msg.msg_show, 'rpc_error', { { 0, 'RPC test failure', 0 } }, false, true, false, nil, nil)
+local last = NVNotify.store[#NVNotify.store]
+add('rpc_error captured=' .. tostring(#NVNotify.store == before + 1 and last and last.source == 'ui2.rpc_error' and last.title == 'RPC'))
+
 io.write('\n' .. table.concat(out, '\n') .. '\n')
 LUA
 )
@@ -45,5 +57,7 @@ check 'default target=msg'
 check 'emsg target=msg'
 check 'timeout=4000'
 check 'cmdline pinned=true'
+check 'transient emsg not toasted=true'
+check 'rpc_error captured=true'
 
 [ "$fail" = 0 ] && echo 'ui2: pass' || { echo 'ui2: FAIL'; exit 1; }

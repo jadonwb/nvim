@@ -1,13 +1,8 @@
---- Global NVMessages: the only app API for notify vs pager vs LSP progress.
+--- Global NVMessages: app API for notifications and the ui2 pager.
 ---@diagnostic disable-next-line: lowercase-global
 NVMessages = {}
 
 --- @alias MessageLevel "trace" | "debug" | "info" | "warn" | "error"
-
---- Level gate: default `info` keeps trace/debug call sites silent.
-local default = 'info' ---@type MessageLevel
-
-local LEVEL = default ---@type MessageLevel
 
 local ERROR = vim.log.levels.ERROR
 local WARN = vim.log.levels.WARN
@@ -23,47 +18,66 @@ local level_map = {
   error = ERROR,
 }
 
+local level_names = {
+  [TRACE] = 'trace',
+  [DEBUG] = 'debug',
+  [INFO] = 'info',
+  [WARN] = 'warn',
+  [ERROR] = 'error',
+}
+
+--- Level gate: default `info` keeps trace/debug call sites silent.
+local LEVEL = 'info' ---@type MessageLevel
+
+---@return MessageLevel
+function NVMessages.get_level()
+  return LEVEL
+end
+
+---@param level MessageLevel | integer
+---@return boolean
+function NVMessages.set_level(level)
+  if type(level) == 'number' and level_names[level] then
+    LEVEL = level_names[level]
+    return true
+  end
+  if type(level) == 'string' and level_map[level:lower()] then
+    LEVEL = level:lower()
+    return true
+  end
+  return false
+end
+
 ---@alias payload string | number | any
 
 ---@param payload payload
 ---@return string
 local function message(payload)
-  local msg
+  local t = type(payload)
 
-  local type = type(payload)
-
-  if type == 'string' then
-    msg = payload
-  elseif type == 'number' then
-    msg = tostring(payload)
-  else
-    msg = vim.inspect(payload)
+  if t == 'string' then
+    return payload
+  elseif t == 'number' then
+    return tostring(payload)
   end
-
-  return msg
-end
-
---- Short background notification via Snacks (vim.notify).
----@param msg string
----@param level integer
----@param opts? table
-function NVMessages.notify(msg, level, opts)
-  vim.notify(msg, level, opts)
+  return vim.inspect(payload)
 end
 
 local function dispatch(payload, level, opts)
-  local threshold = level_map[LEVEL]
-
-  if not threshold then
-    print '[ERROR] Unexpected NVMessages level value. Using INFO.'
-    threshold = INFO
-  end
-
+  local threshold = level_map[LEVEL] or INFO
   if level < threshold then
     return
   end
 
   vim.notify(message(payload), level, opts)
+end
+
+--- Notification routed through vim.notify (NVNotify) with level gating.
+---@param msg payload
+---@param level? integer
+---@param opts? table
+function NVMessages.notify(msg, level, opts)
+  dispatch(msg, level or INFO, opts)
 end
 
 ---@param payload payload

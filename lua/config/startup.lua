@@ -66,7 +66,7 @@ function M.setup()
   require 'features.ui.window'
   require 'editor.help'
   NVHelp.setup()
-  require 'features.lsp.progress'(NVMessages)
+  require('features.lsp.progress').setup()
   require 'features.lsp.ui'
   require('features.quickfix').setup()
   require('features.preview').setup()

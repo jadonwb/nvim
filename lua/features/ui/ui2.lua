@@ -89,31 +89,61 @@ local function setup()
   -- Filter live messages before ui2 routes or renders them.
   local orig_msg_show = messages.msg_show
   -- Warnings and errors are mirrored into the notification centre; command
-  -- output and search counts stay in the message area.
+  -- output, search counts, and routine editing notices stay in the message area.
   local mirrored = {
-    wmsg = vim.log.levels.WARN,
-    emsg = vim.log.levels.ERROR,
-    lua_error = vim.log.levels.ERROR,
-    echoerr = vim.log.levels.ERROR,
+    wmsg = { level = vim.log.levels.WARN },
+    emsg = { level = vim.log.levels.ERROR },
+    lua_error = { level = vim.log.levels.ERROR, title = 'Lua' },
+    echoerr = { level = vim.log.levels.ERROR },
+    rpc_error = { level = vim.log.levels.ERROR, title = 'RPC' },
   }
+
+  -- Routine interactive Vim feedback that Neovim classifies as emsg/wmsg:
+  -- keep these in ui2's transient msg popup instead of firing red error toasts.
+  local transient_patterns = {
+    'E21:', -- Cannot make changes, 'modifiable' is off
+    'E353:', -- Nothing in register
+    'E384:', -- search hit TOP without match
+    'E385:', -- search hit BOTTOM without match
+    'E486:', -- Pattern not found
+    'E490:', -- No fold found
+    'E553:', -- No more items
+    'search hit BOTTOM, continuing at TOP',
+    'search hit TOP, continuing at BOTTOM',
+  }
+
+  local function is_transient_notice(text)
+    for _, pat in ipairs(transient_patterns) do
+      if text:find(pat, 1, true) then
+        return true
+      end
+    end
+    return false
+  end
 
   messages.msg_show = function(kind, content, replace_last, history, append, id, trigger)
     if should_filter_message(kind, content, id) then
       return
     end
-    local level = mirrored[kind]
-    if level then
-      -- Errors and warnings become notifications (toast + centre) instead of
-      -- ui2's own message window; :messages still has them.
+    local route = mirrored[kind]
+    if route then
       local text = {}
       for _, chunk in ipairs(content or {}) do
         text[#text + 1] = chunk[2] or ''
       end
-      local ok = pcall(function()
-        require('features.ui.notify').add(level, table.concat(text))
-      end)
-      if ok then
-        return
+      local joined = table.concat(text)
+      if not is_transient_notice(joined) then
+        -- Errors and warnings become notifications (toast + centre) instead of
+        -- ui2's own message window; :messages still has them.
+        local ok = pcall(function()
+          require('features.ui.notify').add(route.level, joined, {
+            title = route.title,
+            source = 'ui2.' .. kind,
+          })
+        end)
+        if ok then
+          return
+        end
       end
     end
     return orig_msg_show(kind, content, replace_last, history, append, id, trigger)
@@ -148,12 +178,16 @@ local function setup()
           -- Same corner as the notification toasts: top-right of the
           -- editing area, left of the right panels.
           local row, col = 0, vim.o.columns
+          local toast_offset = 0
           if NVNotify and NVNotify.anchor then
             row, col = NVNotify.anchor()
           end
+          if NVNotify and NVNotify.stack_height then
+            toast_offset = NVNotify.stack_height()
+          end
           cfg.relative = 'editor'
           cfg.anchor = 'NE'
-          cfg.row = row + 1
+          cfg.row = row + 1 + toast_offset
           cfg.col = col - 1
           cfg.border = 'solid'
           cfg.width = math.min(cfg.width, math.floor(vim.o.columns * 0.5))

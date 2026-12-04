@@ -25,11 +25,6 @@ return {
             winhighlight = 'Normal:Normal,WinBar:SnacksWinBar,WinBarNC:SnacksWinBarNC,FloatTitle:SnacksTitle,FloatFooter:SnacksFooter,WinSeparator:SnacksWinSeparator,FloatBorder:Border',
           },
         },
-        notification = { border = NVBorders.padded },
-        notification_history = {
-          border = NVBorders.padded,
-          keys = { [NVKeymaps.close] = 'close', ['<Esc>'] = 'close' },
-        },
       },
     },
   },

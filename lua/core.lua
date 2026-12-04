@@ -14,7 +14,6 @@ require 'core.borders'
 require 'core.keys'
 require 'core.icons'
 require 'core.fs'
-require 'core.clipboard'
 require 'core.environment'
 
 require 'core.close'
