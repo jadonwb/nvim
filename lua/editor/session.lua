@@ -76,6 +76,9 @@ local function capture(restart)
       view = vim.fn.winsaveview(),
     },
   }
+  if NVSnacksDashboard and NVSnacksDashboard.is_active and NVSnacksDashboard.is_active() then
+    data.dashboard = true
+  end
   -- The slot layout is part of the workspace: which panels were open and what
   -- each was showing. Slot windows themselves are not in mksession (their
   -- buffers are unlisted), so they are rebuilt on restore.
@@ -245,6 +248,26 @@ function M.prepare_restart()
 end
 
 local function restore_ui(data)
+  if data and data.dashboard and NVSnacksDashboard and NVSnacksDashboard.open then
+    if NVSlots and NVSlots.is_applied and NVSlots.is_applied() then
+      NVSlots.close()
+    end
+    local laststatus = vim.o.laststatus
+    if NVSnacksDashboard.open(true) then
+      local win = NVSlots and NVSlots.content_win and NVSlots.content_win() or vim.api.nvim_get_current_win()
+      local buf = vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) or vim.api.nvim_get_current_buf()
+      vim.o.laststatus = 0
+      vim.api.nvim_create_autocmd('BufWinLeave', {
+        buffer = buf,
+        once = true,
+        callback = function()
+          vim.o.laststatus = laststatus
+        end,
+      })
+      return
+    end
+  end
+
   if data then
     local tab = vim.api.nvim_list_tabpages()[data.active.tab]
     if tab then
