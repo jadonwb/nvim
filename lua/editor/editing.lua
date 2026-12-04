@@ -31,8 +31,15 @@ end
 -- handle this with buffer close + save too
 function fn.save()
   NVEditing.esc()
+  local bt = vim.bo.buftype
+  if bt ~= '' and bt ~= 'acwrite' then
+    return
+  end
   local name = vim.api.nvim_buf_get_name(0)
   if name == '' then
+    if not vim.bo.modifiable then
+      return
+    end
     local buf = vim.api.nvim_get_current_buf()
     NVDialogs.input({
       prompt = 'Save As',
@@ -160,6 +167,10 @@ local route_actions = {
     NVQuit.close_current()
   end,
   write_close = function()
+    local bt = vim.bo.buftype
+    if bt ~= '' and bt ~= 'acwrite' then
+      return NVQuit.close_current()
+    end
     if vim.api.nvim_buf_get_name(0) == '' then
       -- Like `:wq` on a new buffer, but asking for the name.
       local buf = vim.api.nvim_get_current_buf()
