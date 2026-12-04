@@ -148,6 +148,45 @@ end
 
 -- ── buffer writing helpers ─────────────────────────────────────────────────
 
+local function clear_render_markdown(buf)
+  if not package.loaded['render-markdown.core.manager'] then
+    return
+  end
+  pcall(function()
+    local mgr = require 'render-markdown.core.manager'
+    if mgr.attached(buf) then
+      mgr.set_buf(buf, false)
+    end
+    local ui = require 'render-markdown.core.ui'
+    vim.api.nvim_buf_clear_namespace(buf, ui.ns, 0, -1)
+  end)
+end
+
+local function render_markdown(buf, win)
+  local ok = pcall(require, 'render-markdown')
+  if not ok then
+    return
+  end
+  pcall(function()
+    -- Preview buffers are read-only; disable interactive table navigation so
+    -- scrolling the preview pane never enters modal table mode or steals focus.
+    local rm_state = require 'render-markdown.state'
+    local cfg = rm_state.get(buf, { pipe_table = { interactive = false } })
+    if cfg and cfg.pipe_table and cfg.pipe_table.interactive then
+      cfg.pipe_table = vim.tbl_extend('force', {}, cfg.pipe_table, { interactive = false })
+    end
+    local mgr = require 'render-markdown.core.manager'
+    if not mgr.attached(buf) then
+      mgr.attach(buf)
+    else
+      mgr.set_buf(buf, true)
+    end
+    if valid(win) then
+      require('render-markdown.core.ui').update(buf, win, 'Preview', true)
+    end
+  end)
+end
+
 local function set_buf_lines(buf, win, lines, ft, highlights)
   if not vim.api.nvim_buf_is_valid(buf) then
     return
@@ -157,9 +196,11 @@ local function set_buf_lines(buf, win, lines, ft, highlights)
   for i, l in ipairs(lines) do
     clean[i] = type(l) == 'string' and l:gsub('[\r\n]', ' ') or ''
   end
+  -- Detach/clear render-markdown and treesitter before replacing lines so
+  -- switching from a markdown file to another file leaves no stale extmarks.
+  clear_render_markdown(buf)
+  pcall(vim.treesitter.stop, buf)
   vim.api.nvim_buf_clear_namespace(buf, PREVIEW_NS, 0, -1)
-  -- Clear filetype before replacing lines so plugins like render-markdown
-  -- drop stale extmarks before re-attaching on the new content.
   vim.bo[buf].filetype = ''
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, clean)
@@ -519,9 +560,7 @@ function NVPreview.render_into(buf, win, path, opts)
   set_buf_lines(buf, win, lines, ft)
   pcall(vim.treesitter.start, buf)
   if ft == 'markdown' then
-    vim.api.nvim_win_call(win, function()
-      pcall(vim.api.nvim_exec_autocmds, 'BufWinEnter', { buffer = buf })
-    end)
+    render_markdown(buf, win)
   end
   return true
 end
