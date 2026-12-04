@@ -93,7 +93,7 @@ end
 
 --- Open the dialog surface for `lines`.
 ---@param lines string[]
----@param opts { title: string, icon?: string, keys: string[][], width?: integer, height?: integer, modifiable?: boolean, filetype?: string }
+---@param opts { title: string, icon?: string, keys: string[][], width?: integer, height?: integer, center?: boolean, modifiable?: boolean, filetype?: string }
 ---@return { buf: integer, win: integer }
 local function surface(lines, opts)
   local buf = vim.api.nvim_create_buf(false, true)
@@ -107,12 +107,14 @@ local function surface(lines, opts)
   local r = prompt_rect()
   local max_w = vim.o.columns - 6
   local width = math.max(1, math.min(opts.width or r.width - 2, max_w))
-  local height = math.max(1, math.min(opts.height or #lines, vim.o.lines - r.row - 4))
+  local max_h = opts.center and (vim.o.lines - 6) or (vim.o.lines - r.row - 4)
+  local height = math.max(1, math.min(opts.height or #lines, max_h))
+  local row = opts.center and math.max(1, math.floor((vim.o.lines - height - 2) / 2)) or r.row
   local title = ' ' .. (opts.icon or ICON.select) .. ' ' .. opts.title .. ' '
 
   local win = vim.api.nvim_open_win(buf, true, {
     relative = 'editor',
-    row = r.row,
+    row = row,
     col = math.floor((vim.o.columns - width - 2) / 2),
     width = width,
     height = height,
@@ -181,15 +183,31 @@ function NVDialogs.select(opts, callback)
     end
   end
 
+  local items = opts.items or {}
+  local badge_w = 0
+  for _, item in ipairs(items) do
+    if item.badge and item.badge ~= '' then
+      badge_w = math.max(badge_w, vim.fn.strdisplaywidth(item.badge))
+    end
+  end
+
   local width = math.max(opts.min_width or 36, vim.fn.strdisplaywidth(opts.title) + 8)
   for _, l in ipairs(message) do
     width = math.max(width, vim.fn.strdisplaywidth(l) + 6)
   end
+  for _, item in ipairs(items) do
+    local row_w = 4 + vim.fn.strdisplaywidth(item.text or '')
+    if item.badge and item.badge ~= '' then
+      row_w = row_w + badge_w + 4
+    end
+    width = math.max(width, row_w)
+  end
   for _, o in ipairs(options) do
     width = math.max(width, vim.fn.strdisplaywidth(o.text) + #o.key + 10)
   end
+  width = math.min(width, vim.o.columns - 8)
 
-  local lines, option_row = {}, {}
+  local lines, option_row, item_marks = {}, {}, {}
   for _, l in ipairs(message) do
     local pad = math.max(0, math.floor((width - vim.fn.strdisplaywidth(l)) / 2))
     lines[#lines + 1] = string.rep(' ', pad) .. l
@@ -197,6 +215,32 @@ function NVDialogs.select(opts, callback)
   if #message > 0 then
     lines[#lines + 1] = ''
   end
+
+  if #items > 0 then
+    if #lines == 0 then
+      lines[#lines + 1] = ''
+    end
+    for _, item in ipairs(items) do
+      local row = #lines
+      if item.badge and item.badge ~= '' then
+        local chip = ' ' .. item.badge .. ' '
+        local pad = string.rep(' ', math.max(0, badge_w - vim.fn.strdisplaywidth(item.badge)))
+        local prefix = '  ' .. chip .. pad .. '  '
+        local line = prefix .. (item.text or '')
+        lines[#lines + 1] = line
+        item_marks[#item_marks + 1] = { row, 2, 2 + #chip, item.badge_hl or 'NvChipMutedSoft' }
+        if #line > #prefix then
+          item_marks[#item_marks + 1] = { row, #prefix, #line, item.text_hl or 'NvTitle' }
+        end
+      else
+        local line = '  ' .. (item.text or '')
+        lines[#lines + 1] = line
+        item_marks[#item_marks + 1] = { row, 2, #line, item.text_hl or 'NvMuted' }
+      end
+    end
+    lines[#lines + 1] = ''
+  end
+
   for i, o in ipairs(options) do
     lines[#lines + 1] = ('  %s  %s'):format(o.key, o.text)
     option_row[i] = #lines - 1
@@ -212,6 +256,7 @@ function NVDialogs.select(opts, callback)
     title = opts.title or 'Choose',
     icon = opts.title_icon,
     width = width,
+    center = opts.center,
     keys = { { 'j k', 'move' }, { 'CR', 'choose' }, { 'Esc', 'cancel' } },
   })
   local buf, win = f.buf, f.win
@@ -226,6 +271,9 @@ function NVDialogs.select(opts, callback)
     if s0 then
       vim.api.nvim_buf_set_extmark(buf, ns, 0, s0 - 1, { end_col = s0 - 1 + #opts.icon, hl_group = opts.icon_hl or 'NvIcon', priority = 300 })
     end
+  end
+  for _, m in ipairs(item_marks) do
+    vim.api.nvim_buf_set_extmark(buf, ns, m[1], m[2], { end_col = m[3], hl_group = m[4] })
   end
 
   local sel_ns = vim.api.nvim_create_namespace 'nv-dialog-selection'
