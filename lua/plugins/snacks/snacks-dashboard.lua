@@ -67,9 +67,10 @@ end
 
 --- Open the dashboard in the content window (snacks' own autostart is
 --- disabled so startup order is ours).
+---@param force? boolean Bypass startup policy gate (e.g. restart from dashboard)
 ---@return boolean
-function NVSnacksDashboard.open()
-  if not NVSnacksDashboard.should_show() or vim.fn.argc() > 0 then
+function NVSnacksDashboard.open(force)
+  if not force and (not NVSnacksDashboard.should_show() or vim.fn.argc() > 0) then
     return false
   end
   local ok, snacks = pcall(require, 'snacks')
