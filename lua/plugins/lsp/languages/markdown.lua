@@ -2,6 +2,7 @@ return {
   {
     'jadonwb/render-markdown.nvim',
     branch = 'custom',
+    dev = true,
     ft = 'markdown',
     keys = {
       {
