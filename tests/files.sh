@@ -9,6 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 mkdir -p "$tmp/work/sub/deep" "$tmp/work/other"
 printf 'hello world\n' >"$tmp/work/alpha.txt"
+printf '# Heading\n\n| Col A | Col B |\n| ----- | ----- |\n| one   | two   |\n| three | four  |\n' >"$tmp/work/readme.md"
 printf 'nested target\n' >"$tmp/work/sub/deep/needle.lua"
 printf 'other file\n' >"$tmp/work/other/beta.txt"
 printf '\x00\x01\x02binary' >"$tmp/work/blob.bin"
@@ -44,6 +45,23 @@ local ok_pdf = pcall(NVPreview.render_into, pbuf, pwin, vim.fn.getcwd() .. '/doc
 local pdf_text = table.concat(vim.api.nvim_buf_get_lines(pbuf, 0, -1, false), '\n')
 add('preview pdf safe=' .. tostring(ok_pdf and pdf_text:find('PDF', 1, true) ~= nil))
 add('external detect=' .. tostring(NVFS.is_external_file(vim.fn.getcwd() .. '/doc.pdf') and NVFS.is_external_file(vim.fn.getcwd() .. '/blob.bin') and not NVFS.is_external_file(vim.fn.getcwd() .. '/alpha.txt')))
+-- Markdown preview renders on first pass (non-interactive) and clears extmarks when switching to a non-markdown file
+vim.cmd 'vsplit'
+local md_win = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_buf(md_win, pbuf)
+NVPreview.render_into(pbuf, md_win, vim.fn.getcwd() .. '/readme.md')
+wait(200)
+local rm_ok, rm_ui = pcall(require, 'render-markdown.core.ui')
+local rm_marks_md = rm_ok and #vim.api.nvim_buf_get_extmarks(pbuf, rm_ui.ns, 0, -1, {}) or -1
+local rm_state_ok, rm_state = pcall(require, 'render-markdown.state')
+local rm_interactive = rm_state_ok and rm_state.get(pbuf).pipe_table.interactive
+add('preview md renders=' .. tostring(not rm_ok or rm_marks_md > 0))
+add('preview md non-interactive=' .. tostring(not rm_state_ok or rm_interactive == false))
+NVPreview.render_into(pbuf, md_win, vim.fn.getcwd() .. '/alpha.txt')
+wait(100)
+local rm_marks_after = rm_ok and #vim.api.nvim_buf_get_extmarks(pbuf, rm_ui.ns, 0, -1, {}) or 0
+add('preview md cleared=' .. tostring(rm_marks_after == 0))
+pcall(vim.api.nvim_win_close, md_win, true)
 pcall(vim.api.nvim_buf_delete, pbuf, { force = true })
 
 -- 3. Miller temporary tab: open, registered in NVTabs, 3 splits, <C-l> on file is no-op, <C-l> on dir enters, staging copy, <C-h> returns
@@ -173,6 +191,9 @@ check 'preview dir=true'
 check 'preview bin=true'
 check 'preview pdf safe=true'
 check 'external detect=true'
+check 'preview md renders=true'
+check 'preview md non-interactive=true'
+check 'preview md cleared=true'
 check 'miller open=true'
 check 'miller splits=true'
 check 'miller ft=canola'

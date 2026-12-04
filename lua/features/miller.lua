@@ -983,9 +983,13 @@ attach_center_keymaps = function(buf)
   local function scroll_preview(key, count)
     return function()
       if valid(state.preview_win) then
+        local cur = vim.api.nvim_get_current_win()
         vim.api.nvim_win_call(state.preview_win, function()
           pcall(vim.cmd, ('normal! %d%s'):format(count, key))
         end)
+        if valid(cur) and vim.api.nvim_get_current_win() ~= cur then
+          pcall(vim.api.nvim_set_current_win, cur)
+        end
       end
     end
   end
