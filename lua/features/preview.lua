@@ -218,20 +218,6 @@ local function set_buf_lines(buf, win, lines, ft, highlights)
   end
 end
 
-local function read_binary_head(path)
-  local fd = io.open(path, 'rb')
-  if not fd then
-    return nil
-  end
-  local chunk = fd:read(4096) or ''
-  fd:close()
-  return chunk
-end
-
-local function is_binary(chunk)
-  return chunk ~= nil and chunk:find('\0', 1, true) ~= nil
-end
-
 local function cache_key(path, st)
   local mtime = st and st.mtime and st.mtime.sec or 0
   local size = st and st.size or 0
@@ -534,8 +520,7 @@ function NVPreview.render_into(buf, win, path, opts)
   end
 
   -- 4. Binary / non-text check (catches PDFs/office docs/media even when image rendering is unavailable)
-  local head = read_binary_head(path)
-  if is_binary(head) or (NVFS and NVFS.is_external_file and NVFS.is_external_file(path)) then
+  if NVFS and NVFS.is_external_file and NVFS.is_external_file(path) then
     local label = ext ~= '' and (ext:upper() .. ' file') or 'Binary file'
     set_buf_lines(buf, win, {
       ('  %s · %s'):format(label, format_bytes(st.size)),

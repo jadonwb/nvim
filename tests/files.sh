@@ -13,6 +13,7 @@ printf '# Heading\n\n| Col A | Col B |\n| ----- | ----- |\n| one   | two   |\n| 
 printf 'nested target\n' >"$tmp/work/sub/deep/needle.lua"
 printf 'other file\n' >"$tmp/work/other/beta.txt"
 printf '\x00\x01\x02binary' >"$tmp/work/blob.bin"
+printf 'GT f=1008 p=26 n=0\n\x00GT f=1009 p=25 n=0\n' >"$tmp/work/serial.log"
 printf '%%PDF-1.7\n1 0 obj\nstream\n\x00\n\x01endstream\n' >"$tmp/work/doc.pdf"
 
 export XDG_STATE_HOME="$tmp/state"
@@ -44,7 +45,10 @@ add('preview bin=' .. tostring(bin_text:find('BIN file', 1, true) ~= nil))
 local ok_pdf = pcall(NVPreview.render_into, pbuf, pwin, vim.fn.getcwd() .. '/doc.pdf')
 local pdf_text = table.concat(vim.api.nvim_buf_get_lines(pbuf, 0, -1, false), '\n')
 add('preview pdf safe=' .. tostring(ok_pdf and pdf_text:find('PDF', 1, true) ~= nil))
-add('external detect=' .. tostring(NVFS.is_external_file(vim.fn.getcwd() .. '/doc.pdf') and NVFS.is_external_file(vim.fn.getcwd() .. '/blob.bin') and not NVFS.is_external_file(vim.fn.getcwd() .. '/alpha.txt')))
+add('external detect=' .. tostring(NVFS.is_external_file(vim.fn.getcwd() .. '/doc.pdf') and NVFS.is_external_file(vim.fn.getcwd() .. '/blob.bin') and not NVFS.is_external_file(vim.fn.getcwd() .. '/alpha.txt') and not NVFS.is_external_file(vim.fn.getcwd() .. '/serial.log')))
+NVPreview.render_into(pbuf, pwin, vim.fn.getcwd() .. '/serial.log')
+local log_text = table.concat(vim.api.nvim_buf_get_lines(pbuf, 0, -1, false), '\n')
+add('preview serial log text=' .. tostring(log_text:find('GT f=1008', 1, true) ~= nil))
 -- Markdown preview renders on first pass (non-interactive) and clears extmarks when switching to a non-markdown file
 vim.cmd 'vsplit'
 local md_win = vim.api.nvim_get_current_win()
@@ -191,6 +195,7 @@ check 'preview dir=true'
 check 'preview bin=true'
 check 'preview pdf safe=true'
 check 'external detect=true'
+check 'preview serial log text=true'
 check 'preview md renders=true'
 check 'preview md non-interactive=true'
 check 'preview md cleared=true'
