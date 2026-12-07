@@ -34,6 +34,60 @@ function NVBuffers.autocmds()
       recent[args.buf] = clock
     end,
   })
+
+  local ext_group = vim.api.nvim_create_augroup('NV buffers_external_delete', { clear = true })
+  local pending_delete = {}
+  vim.api.nvim_create_autocmd('BufWritePost', {
+    group = ext_group,
+    callback = function(ev)
+      if vim.api.nvim_buf_is_valid(ev.buf) then
+        vim.b[ev.buf].nv_warned_deleted = nil
+      end
+    end,
+  })
+  vim.api.nvim_create_autocmd('FileChangedShell', {
+    group = ext_group,
+    callback = function(ev)
+      if vim.v.fcs_reason ~= 'deleted' then
+        return
+      end
+      local buf = ev.buf
+      if not NVBuffers.is_managed(buf) then
+        return
+      end
+      -- Suppress Neovim's E211 error/prompt; handle cleanup below.
+      vim.v.fcs_choice = ''
+      if pending_delete[buf] then
+        return
+      end
+      pending_delete[buf] = true
+      -- Brief grace delay so atomic-save tools (unlink + rename) don't close the buffer.
+      vim.defer_fn(function()
+        pending_delete[buf] = nil
+        if not vim.api.nvim_buf_is_valid(buf) then
+          return
+        end
+        local name = vim.api.nvim_buf_get_name(buf)
+        if name == '' or vim.uv.fs_stat(name) ~= nil then
+          vim.b[buf].nv_warned_deleted = nil
+          return
+        end
+        if vim.bo[buf].modified then
+          if not vim.b[buf].nv_warned_deleted then
+            vim.b[buf].nv_warned_deleted = true
+            NVMessages.warn('File deleted on disk (unsaved changes kept): ' .. vim.fn.fnamemodify(name, ':~:.'))
+          end
+          return
+        end
+        for _ = 1, math.max(1, #vim.api.nvim_list_wins()) do
+          if not vim.api.nvim_buf_is_valid(buf) or not vim.bo[buf].buflisted then
+            break
+          end
+          NVBuffers.delete_buf(buf)
+        end
+      end, 100)
+    end,
+  })
 end
 
 ---@param buf BufID
@@ -130,12 +184,6 @@ function NVBuffers.delete_buf(buf, win, on_closed)
   -- Force the delete when the file no longer exists on disk (nothing to save).
   local file_exists = buf_info.name ~= '' and vim.fn.filereadable(buf_info.name) == 1
 
-  local mode = vim.fn.mode()
-
-  if mode ~= 'n' then
-    NVKeys.send('<Esc>', { mode = 'x' })
-  end
-
   -- Hidden buffer (no window shows it): skip all window handling and just
   -- delete in place.
   if win == nil then
@@ -144,6 +192,10 @@ function NVBuffers.delete_buf(buf, win, on_closed)
       on_closed(not vim.api.nvim_buf_is_valid(buf) or not vim.bo[buf].buflisted)
     end
     return
+  end
+
+  if win == vim.api.nvim_get_current_win() and vim.fn.mode() ~= 'n' then
+    NVKeys.send('<Esc>', { mode = 'x' })
   end
 
   local tab_windows = NVWindows.get_tab_windows_with_managed_buffers { incl_help = true }

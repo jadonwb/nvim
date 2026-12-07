@@ -112,6 +112,48 @@ else
   add 'watch=outside FileChangedShellPost=true'
 end
 
+-- External deletion: clean focused buffer closes and falls back to MRU buffer without E211;
+-- modified buffer deleted on disk stays open and warns.
+do
+  local fa = vim.fn.getcwd() .. '/ext_keep.txt'
+  local fb = vim.fn.getcwd() .. '/ext_gone.txt'
+  local fc = vim.fn.getcwd() .. '/ext_dirty.txt'
+  vim.fn.writefile({ 'keep' }, fa)
+  vim.fn.writefile({ 'gone' }, fb)
+  vim.fn.writefile({ 'dirty' }, fc)
+  vim.cmd('edit ' .. vim.fn.fnameescape(fa))
+  vim.cmd('edit ' .. vim.fn.fnameescape(fb))
+  local gone_buf = vim.api.nvim_get_current_buf()
+  local before_n = #NVNotify.store
+  vim.uv.fs_unlink(fb)
+  vim.cmd 'checktime'
+  vim.wait(300, function()
+    return not vim.api.nvim_buf_is_valid(gone_buf)
+  end)
+  local fell_back = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(0), ':t') == 'ext_keep.txt'
+  local no_e211 = true
+  for i = before_n + 1, #NVNotify.store do
+    if (NVNotify.store[i].msg or ''):find('E211', 1, true) then
+      no_e211 = false
+    end
+  end
+  add('ext_delete clean=' .. tostring(not vim.api.nvim_buf_is_valid(gone_buf) and fell_back and no_e211))
+
+  vim.cmd('edit ' .. vim.fn.fnameescape(fc))
+  local dirty_buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(dirty_buf, 0, 1, false, { 'unsaved edit' })
+  local warn_before = #NVNotify.store
+  vim.uv.fs_unlink(fc)
+  vim.cmd 'checktime'
+  vim.wait(250)
+  vim.cmd 'checktime'
+  vim.wait(250)
+  local warned_once = (#NVNotify.store == warn_before + 1)
+    and (NVNotify.store[#NVNotify.store].msg or ''):find('unsaved changes kept', 1, true) ~= nil
+  add('ext_delete dirty=' .. tostring(vim.api.nvim_buf_is_valid(dirty_buf) and vim.bo[dirty_buf].modified and warned_once))
+  pcall(vim.api.nvim_buf_delete, dirty_buf, { force = true })
+end
+
 -- Task:wait(timeout) raises a clean timeout error rather than indexing nil.
 local t_timeout = vim.async.run(function()
   vim.async.await(1, function(cb)
@@ -141,6 +183,8 @@ check 'git=true files=2'
 check 'watch=true'
 check 'pinned=true'
 check 'watch=outside FileChangedShellPost=true'
+check 'ext_delete clean=true'
+check 'ext_delete dirty=true'
 check 'timeout=true'
 
 [ "$fail" = 0 ] && echo 'compat: pass' || { echo 'compat: FAIL'; exit 1; }
