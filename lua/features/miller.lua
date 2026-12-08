@@ -395,6 +395,7 @@ local function update_preview_now()
     entry = canola.get_cursor_entry()
   end)
   if not entry or not entry.name then
+    state.preview_key = nil
     NVPreview.clear_image(state.preview_win)
     if state.preview_buf and vim.api.nvim_buf_is_valid(state.preview_buf) then
       vim.bo[state.preview_buf].modifiable = true
@@ -405,6 +406,12 @@ local function update_preview_now()
     return
   end
   local full = state.dir .. '/' .. entry.name
+  local st = vim.uv.fs_stat(full)
+  local key = st and ('%s:%d:%d:%d'):format(full, st.mtime and st.mtime.sec or 0, st.mtime and st.mtime.nsec or 0, st.size or 0) or full
+  if state.preview_key == key then
+    return
+  end
+  state.preview_key = key
   NVPreview.render_into(state.preview_buf, state.preview_win, full, { zindex = 70 })
   refresh_winbars(entry.name)
 end
@@ -1207,6 +1214,7 @@ function NVMiller.close(tab, opts)
     save_active_tab()
   end
   state.open = false
+  state.preview_key = nil
   state.filter = ''
   restore_top_bar()
   if state.preview_timer then
@@ -1555,6 +1563,7 @@ function NVMiller.setup()
     callback = function()
       if state.open and not (state.tab and vim.api.nvim_tabpage_is_valid(state.tab)) then
         state.open = false
+  state.preview_key = nil
         state.tab = nil
         state.filter = ''
         restore_top_bar()

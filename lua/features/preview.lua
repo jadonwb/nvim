@@ -179,10 +179,10 @@ local function render_markdown(buf, win)
     if not mgr.attached(buf) then
       mgr.attach(buf)
     else
-      mgr.set_buf(buf, true)
-    end
-    if valid(win) then
-      require('render-markdown.core.ui').update(buf, win, 'Preview', true)
+      cfg.enabled = true
+      if valid(win) then
+        require('render-markdown.core.ui').update(buf, win, 'Preview', true)
+      end
     end
   end)
 end
