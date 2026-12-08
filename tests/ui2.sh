@@ -32,19 +32,21 @@ local timeout = vim.fn.has 'nvim-0.13' == 1 and vim.o.messagesopt:match 'timeout
 add('timeout=' .. tostring(timeout))
 add('cmdline pinned=' .. tostring(require('vim._core.ui2.cmdline').__nv_pinned == true))
 
--- Routine Vim editing notices (e.g. E21 modifiable off, E486 pattern not found) are
--- suppressed completely (neither NVNotify error toasts nor ui2 msg popups);
+-- Routine Vim editing notices (e.g. E21 modifiable off) are suppressed completely;
+-- E486 (search miss) is downgraded to an INFO notification under title 'Search';
 -- rpc_error is mirrored into NVNotify with source metadata.
 require('features.ui.notify').install()
 local before = #NVNotify.store
 local ui2_msg = require 'vim._core.ui2.messages'
--- Note: if these were NOT filtered, orig_msg_show would error in headless mode (no cmd win).
+-- Note: if E21 were NOT filtered, orig_msg_show would error in headless mode (no cmd win).
 local ok_e21 = pcall(ui2_msg.msg_show, 'emsg', { { 0, "E21: Cannot make changes, 'modifiable' is off", 0 } }, false, true, false, nil, nil)
-local ok_e486 = pcall(ui2_msg.msg_show, 'emsg', { { 0, 'E486: Pattern not found: foo', 0 } }, false, true, false, nil, nil)
-add('routine emsg suppressed=' .. tostring(ok_e21 and ok_e486 and #NVNotify.store == before))
+add('routine emsg suppressed=' .. tostring(ok_e21 and #NVNotify.store == before))
+pcall(ui2_msg.msg_show, 'emsg', { { 0, 'E486: Pattern not found: foo', 0 } }, false, true, false, nil, nil)
+local search_entry = NVNotify.store[#NVNotify.store]
+add('search miss info=' .. tostring(#NVNotify.store == before + 1 and search_entry and search_entry.level == vim.log.levels.INFO and search_entry.title == 'Search' and search_entry.msg == 'Pattern not found: foo'))
 pcall(ui2_msg.msg_show, 'rpc_error', { { 0, 'RPC test failure', 0 } }, false, true, false, nil, nil)
 local last = NVNotify.store[#NVNotify.store]
-add('rpc_error captured=' .. tostring(#NVNotify.store == before + 1 and last and last.source == 'ui2.rpc_error' and last.title == 'RPC'))
+add('rpc_error captured=' .. tostring(#NVNotify.store == before + 2 and last and last.source == 'ui2.rpc_error' and last.title == 'RPC'))
 
 io.write('\n' .. table.concat(out, '\n') .. '\n')
 LUA
@@ -61,6 +63,7 @@ check 'emsg target=msg'
 check 'timeout=4000'
 check 'cmdline pinned=true'
 check 'routine emsg suppressed=true'
+check 'search miss info=true'
 check 'rpc_error captured=true'
 
 [ "$fail" = 0 ] && echo 'ui2: pass' || { echo 'ui2: FAIL'; exit 1; }

@@ -17,13 +17,12 @@ local message_filters = {
     '%d+ lines? [<>]ed %d+ times?',
     'Already at newest change',
     'Already at oldest change',
-    -- Routine interactive Vim feedback (non-modifiable, search misses/wraps,
+    -- Routine interactive Vim feedback (non-modifiable, search wraps,
     -- empty register, no folds, end of quickfix): suppress popups completely.
     'E21:',
     'E353:',
     'E384:',
     'E385:',
-    'E486:',
     'E490:',
     'E553:',
     'search hit BOTTOM, continuing at TOP',
@@ -120,12 +119,17 @@ local function setup()
         text[#text + 1] = chunk[2] or ''
       end
       local joined = table.concat(text)
+      local level, title, source = route.level, route.title, 'ui2.' .. kind
+      local search_miss = kind == 'emsg' and joined:match '^E486:%s*(.+)$'
+      if search_miss then
+        joined, level, title, source = search_miss, vim.log.levels.INFO, 'Search', 'ui2.search'
+      end
       -- Errors and warnings become notifications (toast + centre) instead of
       -- ui2's own message window; :messages still has them.
       local ok = pcall(function()
-        require('features.ui.notify').add(route.level, joined, {
-          title = route.title,
-          source = 'ui2.' .. kind,
+        require('features.ui.notify').add(level, joined, {
+          title = title,
+          source = source,
         })
       end)
       if ok then
