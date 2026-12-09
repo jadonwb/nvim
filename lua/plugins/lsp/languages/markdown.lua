@@ -53,11 +53,6 @@ return {
           right_pad = 2,
         },
         render_modes = true,
-        -- Keep wrapped table rows rendered on the cursor row in normal mode;
-        -- entering insert mode unwraps the row at the exact cursor position.
-        win_options = {
-          concealcursor = { rendered = 'n' },
-        },
         anti_conceal = {
           ignore = {
             code_background = true,
@@ -65,7 +60,7 @@ return {
             sign = false,
             virtual_lines = true,
             head_background = true,
-            table_border = { 'n' },
+            table_border = true,
           },
         },
         dash = {
