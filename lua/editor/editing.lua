@@ -12,6 +12,13 @@ function NVEditing.esc()
     NVNotify.dismiss()
   end
   vim.cmd 'silent noh'
+  if package.loaded['render-markdown.table'] then
+    local buf = vim.api.nvim_get_current_buf()
+    local nav = require('render-markdown.table')
+    if nav.is_active(buf) then
+      nav.refresh(buf, vim.api.nvim_get_current_win())
+    end
+  end
 end
 
 --- Name the current (unnamed) buffer and write it; the filetype is then
