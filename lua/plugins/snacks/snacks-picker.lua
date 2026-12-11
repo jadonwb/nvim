@@ -159,6 +159,7 @@ end
 --- to leave out is captured when the picker opens, and the order is the
 --- editor's own recent list (NVBuffers: files you entered, nothing else).
 function NVSPickers.buffers()
+  NVBuffers.prune_deleted()
   local origin = vim.api.nvim_get_current_buf()
   Snacks.picker.buffers {
     hidden = false,

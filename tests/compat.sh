@@ -152,6 +152,64 @@ do
     and (NVNotify.store[#NVNotify.store].msg or ''):find('unsaved changes kept', 1, true) ~= nil
   add('ext_delete dirty=' .. tostring(vim.api.nvim_buf_is_valid(dirty_buf) and vim.bo[dirty_buf].modified and warned_once))
   pcall(vim.api.nvim_buf_delete, dirty_buf, { force = true })
+
+  -- Hidden clean buffer deleted before opening the buffer picker is pruned
+  -- immediately; a buffer deleted while previewed in an open picker refreshes
+  -- cleanly without closing or breaking the picker; brand-new unsaved files stay.
+  require('lazy').load { plugins = { 'snacks.nvim' } }
+  vim.wait(300)
+  local fh = vim.fn.getcwd() .. '/ext_hidden.txt'
+  local fl = vim.fn.getcwd() .. '/ext_live.txt'
+  local fn_new = vim.fn.getcwd() .. '/ext_brand_new.txt'
+  vim.fn.writefile({ 'hidden' }, fh)
+  vim.fn.writefile({ 'live' }, fl)
+
+  local function picker_has(picker, target)
+    for _, it in ipairs(picker and picker:items() or {}) do
+      if it.buf == target then
+        return true
+      end
+    end
+    return false
+  end
+
+  vim.cmd('edit ' .. vim.fn.fnameescape(fh))
+  local hidden_buf = vim.api.nvim_get_current_buf()
+  vim.cmd('edit ' .. vim.fn.fnameescape(fa))
+  vim.wait(100)
+  vim.uv.fs_unlink(fh)
+  NVSPickers.buffers()
+  vim.wait(300)
+  local p = Snacks.picker.get({ source = 'buffers' })[1]
+  add('ext_delete picker_hidden=' .. tostring(p ~= nil and not p.closed and not vim.api.nvim_buf_is_valid(hidden_buf) and not picker_has(p, hidden_buf)))
+  if p then p:close() end
+  vim.wait(100)
+
+  vim.cmd('edit ' .. vim.fn.fnameescape(fl))
+  local live_buf = vim.api.nvim_get_current_buf()
+  vim.cmd('edit ' .. vim.fn.fnameescape(fa))
+  vim.wait(100)
+  NVSPickers.buffers()
+  vim.wait(300)
+  p = Snacks.picker.get({ source = 'buffers' })[1]
+  local had_live = p ~= nil and picker_has(p, live_buf)
+  vim.uv.fs_unlink(fl)
+  vim.cmd('checktime ' .. live_buf)
+  vim.wait(400)
+  p = Snacks.picker.get({ source = 'buffers' })[1]
+  add('ext_delete picker_live=' .. tostring(had_live and p ~= nil and not p.closed and not vim.api.nvim_buf_is_valid(live_buf) and not picker_has(p, live_buf)))
+  if p then p:close() end
+  vim.wait(100)
+
+  vim.cmd('edit ' .. vim.fn.fnameescape(fn_new))
+  local new_buf = vim.api.nvim_get_current_buf()
+  vim.cmd('edit ' .. vim.fn.fnameescape(fa))
+  NVSPickers.buffers()
+  vim.wait(300)
+  p = Snacks.picker.get({ source = 'buffers' })[1]
+  add('ext_delete new_file_kept=' .. tostring(p ~= nil and vim.api.nvim_buf_is_valid(new_buf) and picker_has(p, new_buf)))
+  if p then p:close() end
+  pcall(vim.api.nvim_buf_delete, new_buf, { force = true })
 end
 
 -- Task:wait(timeout) raises a clean timeout error rather than indexing nil.
@@ -185,6 +243,9 @@ check 'pinned=true'
 check 'watch=outside FileChangedShellPost=true'
 check 'ext_delete clean=true'
 check 'ext_delete dirty=true'
+check 'ext_delete picker_hidden=true'
+check 'ext_delete picker_live=true'
+check 'ext_delete new_file_kept=true'
 check 'timeout=true'
 
 [ "$fail" = 0 ] && echo 'compat: pass' || { echo 'compat: FAIL'; exit 1; }

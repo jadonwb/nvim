@@ -13,6 +13,70 @@ function NVBuffers.keymaps()
   K.map { '<A-t>', 'Create new buffer', '<Cmd>enew<CR>', mode = 'n' } -- TODO: just like tab make it ask for buffer name first? also prefill input with cwd path?
 end
 
+local function reset_picker_preview(buf)
+  if not (package.loaded.snacks and Snacks and Snacks.picker and Snacks.picker.get) then
+    return
+  end
+  for _, picker in ipairs(Snacks.picker.get()) do
+    if not picker.closed then
+      local pwin = picker.preview and picker.preview.win
+      local preview_buf = pwin and pwin.valid and pwin:valid() and vim.api.nvim_win_get_buf(pwin.win)
+      if preview_buf == buf then
+        pcall(function()
+          picker.preview:reset()
+        end)
+      end
+    end
+  end
+end
+
+local function refresh_open_buffer_pickers()
+  if not (package.loaded.snacks and Snacks and Snacks.picker and Snacks.picker.get) then
+    return
+  end
+  for _, picker in ipairs(Snacks.picker.get { source = 'buffers' }) do
+    if not picker.closed then
+      vim.schedule(function()
+        if not picker.closed then
+          pcall(picker.refresh, picker)
+        end
+      end)
+    end
+  end
+end
+
+--- First non-floating window showing `buf` (current tab first, then other tabs).
+---@param buf BufID
+---@return WinID | nil
+local function find_editing_win(buf)
+  local current_tab = vim.api.nvim_get_current_tabpage()
+  local tabs = { current_tab }
+  for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
+    if tab ~= current_tab then
+      tabs[#tabs + 1] = tab
+    end
+  end
+  for _, tab in ipairs(tabs) do
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+      if vim.api.nvim_win_is_valid(w) and not NVWindows.is_window_floating(w) and vim.api.nvim_win_get_buf(w) == buf then
+        return w
+      end
+    end
+  end
+  return nil
+end
+
+local function close_deleted_buf(buf)
+  reset_picker_preview(buf)
+  for _ = 1, math.max(1, #vim.api.nvim_list_wins()) do
+    if not vim.api.nvim_buf_is_valid(buf) or not vim.bo[buf].buflisted then
+      break
+    end
+    NVBuffers.delete_buf(buf)
+  end
+  refresh_open_buffer_pickers()
+end
+
 function NVBuffers.autocmds()
   vim.api.nvim_create_autocmd('BufEnter', {
     group = vim.api.nvim_create_augroup('NV buffers_recent', { clear = true }),
@@ -37,12 +101,37 @@ function NVBuffers.autocmds()
 
   local ext_group = vim.api.nvim_create_augroup('NV buffers_external_delete', { clear = true })
   local pending_delete = {}
-  vim.api.nvim_create_autocmd('BufWritePost', {
+  local pending_focus_prune = false
+  vim.api.nvim_create_autocmd('BufNewFile', {
     group = ext_group,
     callback = function(ev)
       if vim.api.nvim_buf_is_valid(ev.buf) then
-        vim.b[ev.buf].nv_warned_deleted = nil
+        vim.b[ev.buf].nv_new_file = true
       end
+    end,
+  })
+  vim.api.nvim_create_autocmd({ 'BufReadPost', 'BufWritePost' }, {
+    group = ext_group,
+    callback = function(ev)
+      if vim.api.nvim_buf_is_valid(ev.buf) then
+        vim.b[ev.buf].nv_new_file = nil
+        if ev.event == 'BufWritePost' then
+          vim.b[ev.buf].nv_warned_deleted = nil
+        end
+      end
+    end,
+  })
+  vim.api.nvim_create_autocmd('FocusGained', {
+    group = ext_group,
+    callback = function()
+      if pending_focus_prune then
+        return
+      end
+      pending_focus_prune = true
+      vim.defer_fn(function()
+        pending_focus_prune = false
+        NVBuffers.prune_deleted()
+      end, 100)
     end,
   })
   vim.api.nvim_create_autocmd('FileChangedShell', {
@@ -79,15 +168,30 @@ function NVBuffers.autocmds()
           end
           return
         end
-        for _ = 1, math.max(1, #vim.api.nvim_list_wins()) do
-          if not vim.api.nvim_buf_is_valid(buf) or not vim.bo[buf].buflisted then
-            break
-          end
-          NVBuffers.delete_buf(buf)
-        end
+        close_deleted_buf(buf)
       end, 100)
     end,
   })
+end
+
+--- Close any clean managed buffer whose backing file no longer exists on disk.
+--- Leaves unsaved newly created files (`:e new.txt`) and modified buffers alone.
+---@return integer
+function NVBuffers.prune_deleted()
+  local removed = 0
+  for _, info in ipairs(NVBuffers.get_managed()) do
+    local buf = info.bufnr
+    if vim.api.nvim_buf_is_valid(buf) and not vim.bo[buf].modified and not vim.b[buf].nv_new_file then
+      local name = vim.api.nvim_buf_get_name(buf)
+      if name ~= '' and vim.uv.fs_stat(name) == nil then
+        close_deleted_buf(buf)
+        if not vim.api.nvim_buf_is_valid(buf) or not vim.bo[buf].buflisted then
+          removed = removed + 1
+        end
+      end
+    end
+  end
+  return removed
 end
 
 ---@param buf BufID
@@ -166,12 +270,12 @@ function NVBuffers.prune_arguments()
 end
 
 function NVBuffers.delete_buf(buf, win, on_closed)
-  -- nil or stale window id: fall back to whichever window shows `buf`, if any.
-  -- A nil win afterwards means the buffer is hidden and the delete must not
+  -- nil, stale, or floating window id: fall back to whichever non-floating
+  -- editing window shows `buf`, if any. A nil win afterwards means the buffer
+  -- is hidden (or only shown in a floating preview) and the delete must not
   -- touch any window or split layout.
-  if win == nil or not vim.api.nvim_win_is_valid(win) then
-    local buf_win = vim.fn.bufwinid(buf)
-    win = buf_win ~= -1 and buf_win or nil
+  if win == nil or not vim.api.nvim_win_is_valid(win) or NVWindows.is_window_floating(win) then
+    win = find_editing_win(buf)
   end
 
   local buf_info = fn.get_buf_info(buf)
@@ -184,9 +288,10 @@ function NVBuffers.delete_buf(buf, win, on_closed)
   -- Force the delete when the file no longer exists on disk (nothing to save).
   local file_exists = buf_info.name ~= '' and vim.fn.filereadable(buf_info.name) == 1
 
-  -- Hidden buffer (no window shows it): skip all window handling and just
-  -- delete in place.
+  -- Hidden buffer (no editing window shows it): skip all window handling and
+  -- just delete in place.
   if win == nil then
+    reset_picker_preview(buf)
     vim.api.nvim_buf_delete(buf, { force = not file_exists })
     if on_closed then
       on_closed(not vim.api.nvim_buf_is_valid(buf) or not vim.bo[buf].buflisted)
@@ -198,15 +303,23 @@ function NVBuffers.delete_buf(buf, win, on_closed)
     NVKeys.send('<Esc>', { mode = 'x' })
   end
 
-  local tab_windows = NVWindows.get_tab_windows_with_managed_buffers { incl_help = true }
+  local win_tab = vim.api.nvim_win_get_tabpage(win)
+  local tab_windows = {}
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(win_tab)) do
+    if not NVWindows.is_window_floating(w) then
+      local wbuf = vim.api.nvim_win_get_buf(w)
+      if NVBuffers.is_managed(wbuf) or NVHelp.is_help(wbuf) then
+        tab_windows[#tab_windows + 1] = w
+      end
+    end
+  end
 
   local is_opened_elsewhere = nil
 
   local tabs = vim.api.nvim_list_tabpages()
-  local current_tab = vim.api.nvim_get_current_tabpage()
 
   if #tab_windows > 1 or #tabs > 1 then
-    is_opened_elsewhere = fn.is_opened_elsewhere(tabs, current_tab, win, buf)
+    is_opened_elsewhere = fn.is_opened_elsewhere(tabs, win_tab, win, buf)
   end
 
   local bufs = NVBuffers.get_managed { sort_lastused = true }
@@ -240,12 +353,14 @@ function NVBuffers.delete_buf(buf, win, on_closed)
   if next_buf ~= nil then
     vim.api.nvim_win_set_buf(win, next_buf)
     if not is_opened_elsewhere then
+      reset_picker_preview(buf)
       vim.api.nvim_buf_delete(buf, { force = not file_exists })
     end
   else
     if #tab_windows > 1 then
       vim.api.nvim_win_close(win, true)
       if not is_opened_elsewhere then
+        reset_picker_preview(buf)
         vim.api.nvim_buf_delete(buf, { force = not file_exists })
       end
     else
@@ -257,6 +372,7 @@ function NVBuffers.delete_buf(buf, win, on_closed)
         vim.api.nvim_win_set_buf(win, empty_buf)
       end
 
+      reset_picker_preview(buf)
       vim.api.nvim_buf_delete(buf, { force = not file_exists })
     end
   end
@@ -279,7 +395,7 @@ function fn.is_opened_elsewhere(tabs, current_tab, current_win, current_buf)
   local current_tab_wins = vim.api.nvim_tabpage_list_wins(current_tab)
 
   for _, win in ipairs(current_tab_wins) do
-    if win ~= current_win then
+    if win ~= current_win and not NVWindows.is_window_floating(win) then
       local win_buf = vim.api.nvim_win_get_buf(win)
       if current_buf == win_buf then
         return 'current_tab'
@@ -291,9 +407,11 @@ function fn.is_opened_elsewhere(tabs, current_tab, current_win, current_buf)
     if tabpage ~= current_tab then
       local tab_wins = vim.api.nvim_tabpage_list_wins(tabpage)
       for _, win in ipairs(tab_wins) do
-        local win_buf = vim.api.nvim_win_get_buf(win)
-        if current_buf == win_buf then
-          return 'other_tab'
+        if not NVWindows.is_window_floating(win) then
+          local win_buf = vim.api.nvim_win_get_buf(win)
+          if current_buf == win_buf then
+            return 'other_tab'
+          end
         end
       end
     end
@@ -303,6 +421,7 @@ function fn.is_opened_elsewhere(tabs, current_tab, current_win, current_buf)
 end
 
 function fn.toggle_recent_buf()
+  NVBuffers.prune_deleted()
   local current = vim.api.nvim_get_current_buf()
 
   -- Neovim's alternate buffer gives us the natural A <-> B toggle.

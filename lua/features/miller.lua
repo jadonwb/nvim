@@ -1113,6 +1113,8 @@ attach_center_keymaps = function(buf)
     require('canola').save(nil, function(err)
       if err then
         NVMessages.error('Save failed: ' .. tostring(err))
+      else
+        NVBuffers.prune_deleted()
       end
       if state.open then
         vim.schedule(function()
@@ -1152,6 +1154,7 @@ attach_center_keymaps = function(buf)
     group = group,
     buffer = buf,
     callback = function()
+      NVBuffers.prune_deleted()
       if state.open then
         vim.schedule(function()
           render_parent()
@@ -1192,6 +1195,7 @@ function NVMiller.close(tab, opts)
       if choice == 'Save' then
         require('canola').save(nil, function(err)
           if not err then
+            NVBuffers.prune_deleted()
             NVMiller.close(target_tab, { force = true, reset = reset })
           end
         end)
