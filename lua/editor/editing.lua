@@ -91,6 +91,43 @@ function fn.paste()
   end
 end
 
+local function yank_text(text)
+  vim.fn.setreg('+', text)
+  vim.fn.setreg('"', text)
+  NVMessages.info('Yanked: ' .. text)
+end
+
+--- Path relative to cwd when inside it, otherwise `~`-shortened.
+---@param abs string
+---@return string
+local function relpath(abs)
+  abs = vim.fs.normalize(vim.fn.fnamemodify(abs, ':p'))
+  local cwd = vim.fs.normalize(vim.fn.getcwd()):gsub('/+$', '')
+  if cwd == '' then
+    return abs:sub(1, 1) == '/' and abs:sub(2) or abs
+  end
+  if abs:sub(1, #cwd + 1) == cwd .. '/' then
+    return abs:sub(#cwd + 2)
+  end
+  return vim.fn.fnamemodify(abs, ':~')
+end
+
+--- Line range of the active (or last) visual selection, ordered.
+local function visual_range()
+  local mode = vim.fn.mode()
+  local a, b
+  if mode:match '[vV\22]' then
+    a, b = vim.fn.line 'v', vim.fn.line '.'
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<Esc>', true, false, true), 'nx', false)
+  else
+    a, b = vim.fn.line "'<", vim.fn.line "'>"
+  end
+  if a > b then
+    a, b = b, a
+  end
+  return a, b
+end
+
 ---@param fmt "cwd" | "absolute" | "relative" | "filename" | "filestem"
 function fn.yank_path(fmt)
   local result
@@ -101,7 +138,7 @@ function fn.yank_path(fmt)
     local path = vim.api.nvim_buf_get_name(0)
 
     if path == '' then
-      vim.notify('Current buffer has no file path', vim.log.levels.WARN)
+      NVMessages.warn 'Current buffer has no file path'
       return
     end
 
@@ -109,9 +146,45 @@ function fn.yank_path(fmt)
   end
 
   if result then
-    vim.fn.setreg('+', result)
-    NVMessages.info('Yanked: ' .. result)
+    yank_text(result)
   end
+end
+
+--- Format and yank a `path:line` or `path:a-b` reference for the current buffer.
+---@param fmt "relative" | "absolute"
+---@param visual? boolean
+---@return string | nil
+function NVEditing.yank_ref(fmt, visual)
+  local a, b
+  if visual then
+    a, b = visual_range()
+  else
+    a = vim.fn.line '.'
+    b = a
+  end
+
+  local buf = vim.api.nvim_get_current_buf()
+  local path = vim.api.nvim_buf_get_name(buf)
+  local bt = vim.bo[buf].buftype
+  if path == '' or (bt ~= '' and bt ~= 'acwrite' and bt ~= 'help') then
+    NVMessages.warn 'Current buffer has no file path'
+    return nil
+  end
+
+  local display
+  if fmt == 'absolute' then
+    display = vim.fs.normalize(vim.fn.fnamemodify(path, ':p'))
+  elseif fmt == 'relative' then
+    display = relpath(path)
+  else
+    NVMessages.error('Invalid reference format: ' .. tostring(fmt))
+    return nil
+  end
+
+  local suffix = (b and b ~= a) and (':' .. a .. '-' .. b) or (':' .. a)
+  local result = display .. suffix
+  yank_text(result)
+  return result
 end
 
 function fn.jump_to_end_of_word()
@@ -363,7 +436,7 @@ function NVEditing.keymaps()
   K.map { ';', 'Undo break after semicolon', ';<C-g>u', mode = 'i' }
 
   K.map {
-    '<M-y>c',
+    '<M-y>d',
     'Yank working directory',
     function()
       fn.yank_path 'cwd'
@@ -372,7 +445,7 @@ function NVEditing.keymaps()
   }
 
   K.map {
-    '<M-y>a',
+    '<M-y>F',
     'Yank absolute file path',
     function()
       fn.yank_path 'absolute'
@@ -381,7 +454,7 @@ function NVEditing.keymaps()
   }
 
   K.map {
-    '<M-y>r',
+    '<M-y>f',
     'Yank file path relative to cwd',
     function()
       fn.yank_path 'relative'
@@ -390,7 +463,7 @@ function NVEditing.keymaps()
   }
 
   K.map {
-    '<M-y>f',
+    '<M-y>n',
     'Yank filename',
     function()
       fn.yank_path 'filename'
@@ -399,12 +472,48 @@ function NVEditing.keymaps()
   }
 
   K.map {
-    '<M-y>F',
+    '<M-y>N',
     'Yank filename without extension',
     function()
       fn.yank_path 'filestem'
     end,
     mode = 'n',
+  }
+
+  K.map {
+    '<M-y>l',
+    'Yank relative file:line reference',
+    function()
+      NVEditing.yank_ref('relative', false)
+    end,
+    mode = 'n',
+  }
+
+  K.map {
+    '<M-y>l',
+    'Yank relative file:lines reference',
+    function()
+      NVEditing.yank_ref('relative', true)
+    end,
+    mode = 'x',
+  }
+
+  K.map {
+    '<M-y>L',
+    'Yank absolute file:line reference',
+    function()
+      NVEditing.yank_ref('absolute', false)
+    end,
+    mode = 'n',
+  }
+
+  K.map {
+    '<M-y>L',
+    'Yank absolute file:lines reference',
+    function()
+      NVEditing.yank_ref('absolute', true)
+    end,
+    mode = 'x',
   }
 
   K.map { '<M-BS>', 'Delete word to the left', '<C-w>', mode = 'i' }

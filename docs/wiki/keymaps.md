@@ -59,11 +59,15 @@ is `Space`; the local leader is `\`.
 | `<M-r>`       | Save session and restart                                                                   | n    |
 | `<M-t>`       | Create new buffer                                                                          | n    |
 | `<M-w>`       | Delete current buffer, but do not close current window if there are multiple               | n    |
-| `<M-y>F`      | Yank filename without extension                                                            | n    |
-| `<M-y>a`      | Yank absolute file path                                                                    | n    |
-| `<M-y>c`      | Yank working directory                                                                     | n    |
-| `<M-y>f`      | Yank filename                                                                              | n    |
-| `<M-y>r`      | Yank file path relative to cwd                                                             | n    |
+| `<M-y>F`      | Yank absolute file path                                                                    | n    |
+| `<M-y>L`      | Yank absolute file:lines reference                                                         | v    |
+| `<M-y>L`      | Yank absolute file:line reference                                                          | n    |
+| `<M-y>N`      | Yank filename without extension                                                            | n    |
+| `<M-y>d`      | Yank working directory                                                                     | n    |
+| `<M-y>f`      | Yank file path relative to cwd                                                             | n    |
+| `<M-y>l`      | Yank relative file:lines reference                                                         | v    |
+| `<M-y>l`      | Yank relative file:line reference                                                          | n    |
+| `<M-y>n`      | Yank filename                                                                              | n    |
 | `<S-CR>`      | Insert new line below                                                                      | n    |
 | `<S-Down>`    | Decrease window height                                                                     | n    |
 | `<S-Left>`    | Increase window width                                                                      | n    |

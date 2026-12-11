@@ -102,14 +102,16 @@ local function curated()
       },
     },
     {
-      'yank path',
+      'yank',
       '󰆏',
       {
-        { 'file name', '<M-y>f' },
-        { 'file name, no extension', '<M-y>F' },
-        { 'path relative to cwd', '<M-y>r' },
-        { 'absolute path', '<M-y>a' },
-        { 'working directory', '<M-y>c' },
+        { 'relative file:line(s) (n/x)', '<M-y>l' },
+        { 'absolute file:line(s) (n/x)', '<M-y>L' },
+        { 'path relative to cwd', '<M-y>f' },
+        { 'absolute path', '<M-y>F' },
+        { 'file name', '<M-y>n' },
+        { 'file name, no extension', '<M-y>N' },
+        { 'working directory', '<M-y>d' },
       },
     },
   }

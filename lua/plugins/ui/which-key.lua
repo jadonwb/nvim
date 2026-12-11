@@ -50,7 +50,7 @@ return {
         { '<leader>u', group = 'ui toggles', icon = '󰙵' },
         { '<leader>v', group = 'views (dashboards)', icon = '󰕮' },
         { '<leader>x', group = 'quickfix', icon = '\u{f0279}' },
-        { '<M-y>', group = 'yank path', icon = '󰆏' },
+        { '<M-y>', group = 'yank', icon = '󰆏', mode = { 'n', 'x' } },
 
         -- Text objects (mini.ai + treesitter, plugins/editing/mini.lua) after a / i
         -- in operator-pending and visual mode: `via`, `daf`, `ci=`, …
