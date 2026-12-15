@@ -61,9 +61,17 @@ for _, cmd in ipairs {
   add('commands', cmd[1], cmd[2], '')
 end
 
--- Buffer-local keys: set when a buffer of that kind opens, so the global
--- dump above cannot see them.
+-- Buffer-local and lazy-loaded keys: set when a buffer or mode opens, so the
+-- global dump above cannot see them.
 for _, k in ipairs {
+  { 'completion', '<Tab> / <S-Tab>', 'Next / previous item (insert: snippet jump when closed)', 'i, c' },
+  { 'completion', '<C-n> / <C-p>', 'Next / previous item (cmdline: history when closed)', 'i, c' },
+  { 'completion', '<Down> / <Up>', 'Next / previous item', 'i' },
+  { 'completion', '<CR>', 'Accept selected item', 'i' },
+  { 'completion', '<C-y>', 'Accept item immediately (cmdline: without executing)', 'i, c' },
+  { 'completion', '<C-e>', 'Cancel completion and close menu', 'i, c' },
+  { 'completion', '<C-Space>', 'Open menu / toggle documentation', 'i, c' },
+  { 'completion', '<A-k> / <A-j>', 'Scroll completion documentation', 'i' },
   { 'git', ']h / [h', 'Next / previous hunk (file buffers)', 'n' },
   { 'git', ']H / [H', 'Last / first hunk (file buffers)', 'n' },
   { 'git', 'gp', 'Preview hunk (inline)', 'n' },
@@ -88,6 +96,7 @@ local order = {
   'general',
   'buffers',
   'code',
+  'completion',
   'diffview',
   'find',
   'git',
@@ -108,6 +117,12 @@ local order = {
 
 -- Prose under a group's table.
 local after = {
+  completion = {
+    'In `:` command mode, `<Left>` / `<Right>` / `<Home>` / `<End>` always edit',
+    'the line, `<Up>` / `<Down>` navigate command history, and `<CR>` executes.',
+    '`<C-k>` stays window-up in insert mode (signature help auto-shows while',
+    'typing; `K` / `gK` open it in normal mode).',
+  },
   git = {
     '`K` opens the hover menu at the cursor: hover, signature (inside a call),',
     'diagnostics, the hunk under the line, and code actions. Adjacent hunks show',

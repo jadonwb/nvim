@@ -66,6 +66,19 @@ local function curated()
       },
     },
     {
+      'completion',
+      '󰅩',
+      {
+        { 'Cycle (insert + cmdline)', '<Tab> <C-n/p>' },
+        { 'Cycle (insert)', '<Up> <Down>' },
+        { 'Accept selected (insert)', '<CR>' },
+        { 'Accept now (no cmd run)', '<C-y>' },
+        { 'Cancel completion', '<C-e>' },
+        { 'Show menu / toggle docs', '<C-Space>' },
+        { 'Scroll docs', (k.scroll_ctx and k.scroll_ctx.up or '<A-k>') .. ' ' .. (k.scroll_ctx and k.scroll_ctx.down or '<A-j>') },
+      },
+    },
+    {
       'hover popup',
       '󰋽',
       {

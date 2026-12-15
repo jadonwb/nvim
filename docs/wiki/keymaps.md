@@ -8,7 +8,6 @@ is `Space`; the local leader is `\`.
 | Key           | Action                                                                                     | Mode |
 | ------------- | ------------------------------------------------------------------------------------------ | ---- |
 | `,`           | Undo break after comma                                                                     | i    |
-| `-`           | Edit directory (oil)                                                                       | n    |
 | `.`           | Undo break after period                                                                    | i    |
 | `;`           | Undo break after semicolon                                                                 | i    |
 | `<C-/>`       | Toggle bottom panel                                                                        | n    |
@@ -31,9 +30,11 @@ is `Space`; the local leader is `\`.
 | `<Esc>`       | Drop all the noise and Esc                                                                 | n    |
 | `<M-0>`       | Reset layout sizes                                                                         | n    |
 | `<M-=>`       | Reset layout sizes                                                                         | n    |
+| `<M-BS>`      | Delete word to the left                                                                    | i    |
 | `<M-CR>`      | Insert new line above                                                                      | n    |
 | `<M-Down>`    | Move line down                                                                             | n    |
 | `<M-Down>`    | Move selected lines down                                                                   | v    |
+| `<M-E>`       | Miller file explorer at current file dir                                                   | n    |
 | `<M-Left>`    | Jump one word to the left                                                                  | i    |
 | `<M-Q>`       | Force quit all                                                                             | n    |
 | `<M-Right>`   | Jump one word to the right                                                                 | i    |
@@ -43,11 +44,12 @@ is `Space`; the local leader is `\`.
 | `<M-S-Up>`    | Move window up                                                                             | n    |
 | `<M-Space>`   | Insert Space                                                                               | n    |
 | `<M-Tab>`     | Swap windows                                                                               | n    |
-| `<M-Up>`      | Move line up                                                                               | n    |
 | `<M-Up>`      | Move selected lines up                                                                     | v    |
+| `<M-Up>`      | Move line up                                                                               | n    |
 | `<M-W>`       | Delete current buffer and close current window if there are multiple                       | n    |
 | `<M-a>`       | Agent transcript                                                                           | n    |
 | `<M-b>`       | Toggle most recent buffer                                                                  | n    |
+| `<M-e>`       | Toggle Miller file explorer (persists dir & tabs)                                          | n    |
 | `<M-g>`       | Lazygit                                                                                    | n    |
 | `<M-h>`       | Scroll left                                                                                | n    |
 | `<M-i>`       | Toggle IDE layout                                                                          | n    |
@@ -143,8 +145,8 @@ is `Space`; the local leader is `\`.
 | `sF`          | Find left surrounding                                                                      | n    |
 | `sFl`         | Find previous left surrounding                                                             | n    |
 | `sFn`         | Find next left surrounding                                                                 | n    |
-| `sa`          | Add surrounding                                                                            | n    |
 | `sa`          | Add surrounding to selection                                                               | v    |
+| `sa`          | Add surrounding                                                                            | n    |
 | `sd`          | Delete surrounding                                                                         | n    |
 | `sdl`         | Delete previous surrounding                                                                | n    |
 | `sdn`         | Delete next surrounding                                                                    | n    |
@@ -174,6 +176,24 @@ is `Space`; the local leader is `\`.
 | `c>`    | Swap parameter with next           | n    |
 | `cf`    | Format buffer                      | n    |
 | `cj`    | Join or Split Code Block           | n    |
+
+## Completion
+
+| Key               | Action                                                  | Mode |
+| ----------------- | ------------------------------------------------------- | ---- |
+| `<A-k> / <A-j>`   | Scroll completion documentation                         | i    |
+| `<C-Space>`       | Open menu / toggle documentation                        | i, c |
+| `<C-e>`           | Cancel completion and close menu                        | i, c |
+| `<C-n> / <C-p>`   | Next / previous item (cmdline: history when closed)     | i, c |
+| `<C-y>`           | Accept item immediately (cmdline: without executing)    | i, c |
+| `<CR>`            | Accept selected item                                    | i    |
+| `<Down> / <Up>`   | Next / previous item                                    | i    |
+| `<Tab> / <S-Tab>` | Next / previous item (insert: snippet jump when closed) | i, c |
+
+In `:` command mode, `<Left>` / `<Right>` / `<Home>` / `<End>` always edit the
+line, `<Up>` / `<Down>` navigate command history, and `<CR>` executes. `<C-k>`
+stays window-up in insert mode (signature help auto-shows while typing; `K` /
+`gK` open it in normal mode).
 
 ## Find
 
@@ -278,6 +298,7 @@ The list fills only when asked and shows in the bottom panel; see
 | `uh`     | Toggle Inlay Hints                    | n    |
 | `ui`     | Inspect highlights at cursor          | n    |
 | `ul`     | Toggle Line Numbers                   | n    |
+| `um`     | Toggle Render Markdown                | n    |
 | `un`     | Clear notifications                   | n    |
 | `up`     | Toggle file preview                   | n    |
 | `ur`     | Redraw / Clear hlsearch / Diff Update | n    |
@@ -338,8 +359,8 @@ The list fills only when asked and shows in the bottom panel; see
 | `ac` | OpenCode command → prompt              | n    |
 | `ad` | Prompt: add diagnostics                | n    |
 | `ag` | OpenCode agent                         | n    |
-| `ai` | Prompt: add a reference to these lines | v    |
 | `ai` | Prompt: add a reference to this line   | n    |
+| `ai` | Prompt: add a reference to these lines | v    |
 | `ak` | OpenCode skill → prompt                | n    |
 | `am` | OpenCode model                         | n    |
 | `an` | New OpenCode session (nvim)            | n    |

@@ -513,8 +513,8 @@ function M.prompt(win, name)
     -- scratch pad. A busy agent gets it after its turn (queue); <M-CR>
     -- interjects (steer). <S-CR> / <C-j> add a line.
     vim.keymap.set({ 'n', 'i' }, '<CR>', function()
-      -- With a completion selected, Enter accepts it (blink's `enter`
-      -- preset); otherwise it sends.
+      -- With a completion selected, Enter accepts it (matching blink's <CR>
+      -- map); otherwise it sends.
       local ok, blink = pcall(require, 'blink.cmp')
       if ok and vim.fn.mode() == 'i' and blink.is_visible() and blink.get_selected_item() then
         blink.accept()
