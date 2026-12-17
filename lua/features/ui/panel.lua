@@ -176,10 +176,6 @@ function M.bars(series, height, opts)
   return rows
 end
 
-function M.rule(w)
-  return { { string.rep('─', w), 'NvRule' } }
-end
-
 --- `+12 −3` diff stat chunks.
 function M.diffstat(add, del)
   local out = {}

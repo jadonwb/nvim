@@ -96,7 +96,7 @@ function M.send(text, opts)
         end
         if not internal then
           local info = S.info[id] or {}
-          vim.notify(('Sent to %s'):format(info.title or id:sub(1, 12)), vim.log.levels.INFO, { title = 'OpenCode' })
+          NVMessages.info(('Sent to %s'):format(info.title or id:sub(1, 12)), { title = 'OpenCode' })
         end
       end
       if input.command then

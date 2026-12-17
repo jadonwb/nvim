@@ -100,25 +100,6 @@ function NVWindows.is_window_floating(winid)
   return win.relative ~= ''
 end
 
----@param options {incl_help: boolean}?
----@return WinID[]
-function NVWindows.get_tab_windows_with_managed_buffers(options)
-  local opts = vim.tbl_extend('keep', options or {}, { incl_help = false })
-
-  local result = {}
-
-  for _, win in ipairs(fn.get_normal_tab_windows()) do
-    local buf = vim.api.nvim_win_get_buf(win)
-    local incl_if_help = opts.incl_help and NVHelp.is_help(buf)
-
-    if NVBuffers.is_managed(buf) or incl_if_help then
-      table.insert(result, win)
-    end
-  end
-
-  return result
-end
-
 ---@param opts {action: "swap" | "move_left" | "move_right" | "move_up" | "move_down"}
 --- With the layout on, panels keep their geometry: moving or swapping a
 --- panel exchanges its contents with the panel in that direction (or the one

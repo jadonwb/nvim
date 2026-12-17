@@ -15,7 +15,7 @@ local ICONS = { prompt = '󰚩', terminal = '\u{f018d}', quickfix = '\u{f0279}' 
 
 local function count(mode)
   if mode == 'quickfix' then
-    return #vim.fn.getqflist()
+    return vim.fn.getqflist({ size = 0 }).size
   elseif mode == 'terminal' and NVTerminals then
     return NVTerminals.count()
   end
@@ -125,16 +125,11 @@ function NVBottom.set(mode)
   end
 
   NVSlots.ensure 'bottom'
-  local win = NVSlots.win 'bottom'
-  if not win then
+  if not NVSlots.win 'bottom' then
     return false
   end
 
-  local ok = NVSlots.set_provider('bottom', mode)
-  if ok then
-    NVBottom.winbar(win, mode)
-  end
-  return ok
+  return NVSlots.set_provider('bottom', mode)
 end
 
 -- Quickfix and location lists belong in the bottom panel. A list window
@@ -196,9 +191,8 @@ function NVBottom.toggle()
       vim.cmd 'stopinsert'
       vim.api.nvim_set_current_win(NVSlots.content_win())
     end
-    if transient or NVSlots.is_auto 'bottom' then
+    if transient then
       transient = false
-      NVSlots.clear_auto 'bottom'
       NVSlots.remove 'bottom'
     else
       NVSlots.hide 'bottom'
@@ -216,7 +210,6 @@ function NVBottom.toggle()
   if not win then
     return
   end
-  NVBottom.refresh_winbar()
   vim.api.nvim_set_current_win(win)
   if NVSlots.provider_of 'bottom' == 'terminal' or NVSlots.provider_of 'bottom' == 'prompt' then
     vim.cmd 'startinsert'

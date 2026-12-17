@@ -12,10 +12,6 @@ function NVLualine.show_everything()
   vim.opt.showtabline = 0
 end
 
-function NVLualine.hide_everything()
-  vim.opt.laststatus = 0
-end
-
 local function syn(name, what)
   local id = vim.fn.hlID(name)
   if id == 0 then

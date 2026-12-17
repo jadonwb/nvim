@@ -56,7 +56,7 @@ local function set_model(model, variant)
   local label = (model.name or model.id) .. (variant and (' · ' .. variant) or '')
   if not id then
     require('features.opencode.agent').next = vim.tbl_extend('force', require('features.opencode.agent').next or {}, { model = ref })
-    return vim.notify(label .. ' for the next session', vim.log.levels.INFO, { title = 'OpenCode' })
+    return NVMessages.info(label .. ' for the next session', { title = 'OpenCode' })
   end
   C.request('POST', '/api/session/' .. id .. '/model', { model = ref }, function(err)
     if err then
@@ -65,7 +65,7 @@ local function set_model(model, variant)
     if S.info[id] then
       S.info[id].model = ref
     end
-    vim.notify('Model: ' .. label, vim.log.levels.INFO, { title = 'OpenCode' })
+    NVMessages.info('Model: ' .. label, { title = 'OpenCode' })
   end)
 end
 
@@ -165,7 +165,7 @@ function M.agent()
       end
       if not id then
         require('features.opencode.agent').next = vim.tbl_extend('force', require('features.opencode.agent').next or {}, { agent = a.id })
-        return vim.notify(a.name .. ' for the next session', vim.log.levels.INFO, { title = 'OpenCode' })
+        return NVMessages.info(a.name .. ' for the next session', { title = 'OpenCode' })
       end
       C.request('POST', '/api/session/' .. id .. '/agent', { agent = a.id }, function(err)
         if err then
@@ -174,7 +174,7 @@ function M.agent()
         if S.info[id] then
           S.info[id].agent = a.id
         end
-        vim.notify('Agent: ' .. a.name, vim.log.levels.INFO, { title = 'OpenCode' })
+        NVMessages.info('Agent: ' .. a.name, { title = 'OpenCode' })
       end)
     end)
   end)

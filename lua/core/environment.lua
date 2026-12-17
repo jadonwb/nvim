@@ -54,11 +54,6 @@ function NVEnv.launched_by(names)
   return nil
 end
 
---- True when nvim runs as a child editor of an embedded host (opencode, yazi, ...).
-function NVEnv.is_embedded()
-  return NVEnv.startup.host ~= nil
-end
-
 --- Return a copy of the ancestor process name chain (index 1 = self, last = root).
 ---@return string[]
 function NVEnv.ancestors()
@@ -231,7 +226,6 @@ function NVEnv.restore_context(context, pending)
   startup.pid = current.pid
   startup.reason = current.reason
   startup.restarted = true
-  startup.current_ancestors = current.ancestors
   startup.policy = derive_policy(startup)
   if pending then
     startup.policy.session = { load = false, save = false }

@@ -81,7 +81,7 @@ conditions and contain integration hooks for the plugins they configure.
 | `ui/ui2.lua`                                       | `vim._core.ui2` setup, the floating command line (`NVPromptRect`)                         |
 | `ui/dialogs.lua`                                   | input / select / info dialogs on the command line's surface                               |
 | `ui/notify.lua`                                    | notification store, toasts and centre                                                     |
-| `ui/window.lua`, `ui/panel.lua`, `ui/markdown.lua` | volt window plumbing, panel kit, markdown → chunks                                        |
+| `ui/window.lua`, `ui/panel.lua`                     | volt window plumbing, panel kit                                                           |
 | `ui/dashboards.lua`                                | expanded panel dashboards                                                                 |
 | `bridge/init.lua`, `bridge/registry.lua`           | editor ↔ agent bridge, socket registry ([OpenCode](opencode.md))                          |
 | `opencode/client.lua`                              | service client: discovery, requests, the event stream                                     |

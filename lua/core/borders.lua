@@ -16,7 +16,4 @@ NVBorders.list = { '', '', '', ' ', '', '', '', ' ' }
 
 NVBorders.preview = { '', ' ', ' ', ' ', ' ', ' ', '', '' }
 
-NVBorders.completion = { ' ', '', ' ', ' ', ' ', ' ', ' ', '' }
-
-NVBorders.rounded = 'rounded'
 NVBorders.none = 'none'

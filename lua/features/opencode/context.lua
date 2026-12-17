@@ -24,12 +24,7 @@ M.ns = vim.api.nvim_create_namespace 'nv_prompt_refs'
 ---@param abs string
 ---@return string
 function M.relpath(abs)
-  abs = vim.fs.normalize(vim.fn.fnamemodify(abs, ':p'))
-  local cwd = vim.fs.normalize(vim.fn.getcwd())
-  if abs:sub(1, #cwd + 1) == cwd .. '/' then
-    return abs:sub(#cwd + 2)
-  end
-  return vim.fn.fnamemodify(abs, ':~')
+  return NVFS.display_path(abs)
 end
 
 --- `@path`, `@path:a` or `@path:a-b`. nil for a buffer without a file.
@@ -138,7 +133,7 @@ function M.add(what)
     pcall(vim.api.nvim_win_set_cursor, win, { vim.api.nvim_buf_line_count(buf), #(vim.api.nvim_buf_get_lines(buf, -2, -1, false)[1] or '') })
   end
   local preview = type(what) == 'string' and what or what[1]
-  vim.notify('Added ' .. preview, vim.log.levels.INFO, { title = 'Prompt' })
+  NVMessages.info('Added ' .. preview, { title = 'Prompt' })
   return true
 end
 
@@ -228,13 +223,7 @@ end
 --- Resolve a reference path (relative to the cwd, `~` or absolute) to an
 --- existing absolute path.
 function M.resolve(path)
-  local abs = path
-  if path:sub(1, 1) == '~' then
-    abs = vim.fn.expand(path)
-  elseif path:sub(1, 1) ~= '/' then
-    abs = vim.fn.getcwd() .. '/' .. path
-  end
-  abs = vim.fs.normalize(abs)
+  local abs = vim.fs.normalize(vim.fs.abspath(path))
   return vim.uv.fs_stat(abs) and abs or nil
 end
 

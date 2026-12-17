@@ -16,17 +16,13 @@ local M = NVExtras
 local X = require 'config.extras'
 local runtime = require 'features.extras_runtime'
 
-local function notify(msg, level)
-  vim.notify(msg, level or vim.log.levels.INFO, { title = 'Extras' })
-end
-
 function M.toggle(name)
   local on = not X.enabled(name)
   X.set(name, on)
   runtime.apply(name, on)
   local pack = X.packs[name]
   local later = on and pack.plugins and #pack.plugins > 0 and (' · ' .. table.concat(pack.plugins, ', ') .. ' on next start') or ''
-  notify(('%s %s%s'):format(pack.name, on and 'on' or 'off', later))
+  NVMessages.info(('%s %s%s'):format(pack.name, on and 'on' or 'off', later), { title = 'Extras' })
 end
 
 -- ── dashboard (volt, :LazyExtras-style) ──────────────────────────────────
@@ -267,7 +263,7 @@ function M.setup()
       return M.open()
     end
     if not X.packs[name] then
-      return notify('Unknown extra: ' .. name, vim.log.levels.WARN)
+      return NVMessages.warn('Unknown extra: ' .. name, { title = 'Extras' })
     end
     local want = state == nil and not X.enabled(name) or state == 'on'
     if want ~= X.enabled(name) then

@@ -83,10 +83,6 @@ function NVWinshift.pick_window()
   return map[char]
 end
 
-function NVWinshift.move()
-  vim.cmd 'WinShift'
-end
-
 function NVWinshift.move_right()
   vim.cmd 'WinShift right'
 end

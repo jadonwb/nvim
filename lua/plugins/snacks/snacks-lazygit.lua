@@ -24,12 +24,6 @@ function NVSTerminal.is_app(app, bufid)
   return false
 end
 
---- Open lazygit filtered to a single view (e.g. "log", "status", "stash", "branch").
---- These filtered views use a smaller floating window with a backdrop.
-local function lazygit_view(mode)
-  Snacks.lazygit.open { args = { mode }, win = { style = 'lazygit_view' } }
-end
-
 local function find_lazygit_term()
   if not (Snacks and Snacks.terminal and Snacks.terminal.list) then
     return nil
@@ -54,22 +48,6 @@ function NVSLazygit.show()
     return
   end
   Snacks.lazygit()
-end
-
-function NVSLazygit.log()
-  lazygit_view 'log'
-end
-
-function NVSLazygit.status()
-  lazygit_view 'status'
-end
-
-function NVSLazygit.stash()
-  lazygit_view 'stash'
-end
-
-function NVSLazygit.branch()
-  lazygit_view 'branch'
 end
 
 --- Hide the snacks terminal running in the current window.
@@ -115,7 +93,6 @@ return {
   opts = {
     styles = {
       lazygit = { width = 0, height = 0, backdrop = false },
-      lazygit_view = { width = 0.85, height = 0.85, border = NVBorders.padded, backdrop = NVUi and NVUi.BACKDROP_BLEND or 70 },
     },
     lazygit = {
       config = {

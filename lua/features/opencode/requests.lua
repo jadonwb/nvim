@@ -119,9 +119,7 @@ function M.review_edit(req)
   if not path then
     return false
   end
-  if path:sub(1, 1) ~= '/' then
-    path = vim.fn.getcwd() .. '/' .. path
-  end
+  path = vim.fs.abspath(path)
   local patch = vim.fn.tempname() .. '.patch'
   vim.fn.writefile(vim.split(file.patch, '\n', { plain = true }), patch)
   -- Its own tab, marked like a compare view before the file opens, so the
@@ -317,7 +315,7 @@ function M.form(form)
   local function cancel()
     open[form.id] = nil
     cancelled = true
-    vim.notify('Question left open: <leader>aw to answer it later', vim.log.levels.INFO, { title = 'OpenCode' })
+    NVMessages.info('Question left open: <leader>aw to answer it later', { title = 'OpenCode' })
   end
   local function step()
     if cancelled then

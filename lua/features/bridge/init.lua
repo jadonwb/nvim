@@ -39,7 +39,7 @@ function NVBridge.append(text)
   if id and S.is_internal(id) then
     require('features.opencode.transcript').note(id, text)
   else
-    vim.notify(text, vim.log.levels.INFO, { title = 'OpenCode' })
+    NVMessages.info(text, { title = 'OpenCode' })
   end
   return true
 end

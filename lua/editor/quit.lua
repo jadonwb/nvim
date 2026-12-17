@@ -8,7 +8,7 @@ function NVQuit.is_reviewing()
   return busy
 end
 local function report(err)
-  vim.notify(tostring(err), vim.log.levels.ERROR, { title = 'Editor' })
+  NVMessages.error(tostring(err), { title = 'Editor' })
 end
 
 -- Keep the final content window intact. Only the "more than one content window

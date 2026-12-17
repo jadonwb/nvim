@@ -394,7 +394,7 @@ function M.restore_restart(file)
     -- The process keeps the placeholder (workspace-like) launch: let the layout
     -- behave like one instead of waiting for a restore that will not happen.
     NVEnv.restart_pending = false
-    vim.notify('Restart restore failed (' .. file .. '): ' .. tostring(err), vim.log.levels.ERROR)
+    NVMessages.error('Restart restore failed (' .. file .. '): ' .. tostring(err))
     return false
   end
   vim.fn.delete(file)
@@ -418,7 +418,7 @@ function M.restore()
     load_snapshot(M.current(), false)
   end, debug.traceback)
   if not ok then
-    vim.notify('Session restore failed: ' .. tostring(err), vim.log.levels.ERROR)
+    NVMessages.error('Session restore failed: ' .. tostring(err))
   end
   return ok
 end
@@ -432,7 +432,7 @@ function M.autocmds()
       end
       local ok, err = pcall(M.save)
       if not ok then
-        vim.notify(tostring(err), vim.log.levels.ERROR)
+        NVMessages.error(tostring(err))
       end
     end,
   })

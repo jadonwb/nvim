@@ -30,7 +30,6 @@
 ---@class NVTabState
 ---@field slots table<string, NVSlot>
 ---@field content? WinID
----@field auto? table<string, boolean>
 ---@field sizes? table<string, number> user overrides (ratios)
 ---@field focus? boolean   layout hidden by the toggle (focus mode)
 
@@ -363,7 +362,6 @@ function NVSlots.hide(name)
       entry.shown[name] = nil
     end)
   end
-  NVSlots.clear_auto(name)
   close_window(name)
   NVSlots.enforce()
 end
@@ -401,6 +399,9 @@ function NVSlots.set_buffer(name, buf)
   end
   local slot = tab_state().slots[name]
   local previous = slot.buf
+  if previous == buf and not slot.owned and api.nvim_win_get_buf(win) == buf then
+    return
+  end
   if api.nvim_win_get_buf(win) ~= buf then
     -- A buffer shown in a slot must not be wiped when it is swapped out.
     if vim.bo[buf].bufhidden == 'wipe' then
@@ -449,7 +450,6 @@ end
 
 local function teardown()
   local tab = tab_state()
-  tab.auto = {}
   for name in pairs(tab.slots) do
     close_window(name)
   end
@@ -740,30 +740,11 @@ end
 
 ---@param name string
 function NVSlots.toggle_slot(name)
-  NVSlots.clear_auto(name)
   if NVSlots.is_open(name) then
     NVSlots.hide(name)
   else
     NVSlots.show(name)
   end
-end
-
-function NVSlots.mark_auto(name)
-  local tab = tab_state()
-  tab.auto = tab.auto or {}
-  tab.auto[name] = true
-end
-
-function NVSlots.clear_auto(name)
-  local tab = tab_state()
-  if tab.auto then
-    tab.auto[name] = nil
-  end
-end
-
-function NVSlots.is_auto(name)
-  local tab = tab_state()
-  return tab.auto ~= nil and tab.auto[name] == true
 end
 
 ---@param provider string
@@ -797,7 +778,6 @@ function NVSlots.set_provider(name, provider)
     return false
   end
   slot.provider = provider
-  NVSlots.clear_auto(name)
   if name ~= 'bottom' and not (name == 'left' and gutter_launch()) then
     remember(function(entry)
       entry.providers[name] = provider ~= NVSlots.provider_default(name) and provider or nil
@@ -980,9 +960,7 @@ function NVSlots.capture_state()
   end
   local providers = {}
   for name, slot in pairs(NVSlots.status()) do
-    if not (NVSlots.is_auto and NVSlots.is_auto(name)) then
-      providers[name] = slot.provider
-    end
+    providers[name] = slot.provider
   end
   if next(providers) then
     return { applied = true, providers = providers }

@@ -411,22 +411,10 @@ connect = function()
   end)
 end
 
---- Keep the event stream open (idempotent). Reconnects with backoff until
---- `disconnect()`.
+--- Keep the event stream open (idempotent). Reconnects with backoff.
 function M.connect()
   stream.wanted = true
   connect()
-end
-
-function M.disconnect()
-  stream.wanted = false
-  stop_timer 'retry'
-  stop_timer 'timer'
-  if stream.proc then
-    pcall(stream.proc.kill, stream.proc, 15)
-    stream.proc = nil
-  end
-  set_state 'disconnected'
 end
 
 --- Forget the server and reconnect now (after a service restart).

@@ -486,16 +486,6 @@ local function S()
   return require 'features.lsp.sections'
 end
 
-function NVLspUi.show_hover()
-  S().request_hover(function(hover)
-    if hover then
-      NVLspUi.open { hover }
-    else
-      NVMessages.info 'No hover information'
-    end
-  end)
-end
-
 function NVLspUi.show_signature()
   if NVLspUi.is_open() then
     return NVLspUi.focus()

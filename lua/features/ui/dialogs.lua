@@ -353,8 +353,6 @@ function NVDialogs.select(opts, callback)
   end, false)
 end
 
---- Kept for callers: the unsaved-changes review is a floating dialog again.
-NVDialogs.select_panel = NVDialogs.select
 
 --- Text input.
 ---

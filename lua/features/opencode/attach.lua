@@ -21,7 +21,7 @@ local function decode_json(text)
 end
 
 local function notify(msg, level)
-  vim.notify(msg, level, { title = 'OpenCodeSession' })
+  NVMessages.notify(msg, level, { title = 'OpenCodeSession' })
 end
 
 --------------------------------------------------------------------------------

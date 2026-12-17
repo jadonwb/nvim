@@ -207,30 +207,6 @@ function NVSPickers.recent()
   }
 end
 
-function NVSPickers.git_branches()
-  Snacks.picker.git_branches {
-    layout = NVSPickerVerticalLayout.build(),
-  }
-end
-
-function NVSPickers.lsp_document_symbols()
-  Snacks.picker.lsp_symbols {
-    layout = NVSPickerVerticalLayout.build {
-      width = NVScreen.is_large() and 0.5 or 0.8,
-      height = 0.9,
-    },
-  }
-end
-
-function NVSPickers.lsp_workspace_symbols()
-  Snacks.picker.lsp_workspace_symbols {
-    layout = NVSPickerVerticalLayout.build {
-      width = NVScreen.is_large() and 0.5 or 0.8,
-      height = 0.9,
-    },
-  }
-end
-
 function NVSPickers.lsp_references()
   Snacks.picker.lsp_references {
     auto_confirm = false,

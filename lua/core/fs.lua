@@ -2,43 +2,19 @@ NVFS = {}
 
 local format = vim.fn.fnamemodify
 
----@param options {capitalize: boolean}
+--- Path relative to the cwd when inside it, otherwise `~`-shortened.
+---@param loc string
 ---@return string
-function NVFS.root(options)
-  local opts = options or { capitalize = false }
-
-  local cwd = vim.fn.getcwd()
-  local root = format(cwd, ':t')
-
-  if opts.capitalize then
-    return root:upper()
-  else
-    return root
+function NVFS.display_path(loc)
+  local abs = vim.fs.normalize(format(loc, ':p'))
+  local cwd = vim.fs.normalize(vim.fn.getcwd()):gsub('/+$', '')
+  if cwd == '' then
+    return abs:sub(1, 1) == '/' and abs:sub(2) or abs
   end
-end
-
----@param loc string
----@return string
-function NVFS.relative_path(loc)
-  return format(loc, ':.')
-end
-
----@param loc string
----@return string
-function NVFS.dirname(loc)
-  return format(loc, ':h')
-end
-
----@param loc string
----@return string
-function NVFS.filename(loc)
-  return format(loc, ':t')
-end
-
----@param loc string
----@return string
-function NVFS.filestem(loc)
-  return format(loc, ':t:r')
+  if abs:sub(1, #cwd + 1) == cwd .. '/' then
+    return abs:sub(#cwd + 2)
+  end
+  return format(abs, ':~')
 end
 
 ---@param loc string
@@ -48,11 +24,11 @@ function NVFS.format(loc, fmt)
   if fmt == 'absolute' then
     return loc
   elseif fmt == 'relative' then
-    return NVFS.relative_path(loc)
+    return format(loc, ':.')
   elseif fmt == 'filename' then
-    return NVFS.filename(loc)
+    return format(loc, ':t')
   elseif fmt == 'filestem' then
-    return NVFS.filestem(loc)
+    return format(loc, ':t:r')
   else
     NVMessages.error('Invalid path format: ' .. fmt)
     return nil

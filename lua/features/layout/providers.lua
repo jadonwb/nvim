@@ -149,7 +149,7 @@ function M.changes(win, slot)
   vim.keymap.set('n', 'o', function()
     local path = (vim.b[buf].nv_rows or {})[vim.api.nvim_win_get_cursor(0)[1]]
     if path then
-      NVSlots.open_file(vim.fn.getcwd() .. '/' .. path)
+      NVSlots.open_file(vim.fs.abspath(path))
     end
   end, { buffer = buf, nowait = true, desc = 'Open file' })
   return ok

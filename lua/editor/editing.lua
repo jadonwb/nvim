@@ -32,6 +32,23 @@ function NVEditing.save_as(filename)
   end
 end
 
+--- Prompt for a name and save `buf` under it.
+---@param buf BufID
+---@param on_done fun(ok: boolean, err: string?)
+function NVEditing.save_as_prompt(buf, on_done)
+  NVDialogs.input({
+    prompt = 'Save As',
+  }, function(filename)
+    if not (filename and filename ~= '' and vim.api.nvim_buf_is_valid(buf)) then
+      return
+    end
+    local ok, err = pcall(vim.api.nvim_buf_call, buf, function()
+      NVEditing.save_as(filename)
+    end)
+    on_done(ok, err)
+  end)
+end
+
 -- TODO: make this handle permissions / detect writeability
 -- with my own dialog instead of letting it get to vim.fn.confirm
 -- e.g. 'this buffer is marked as readonly, write anyway?' type stuff
@@ -48,16 +65,9 @@ function fn.save()
       return
     end
     local buf = vim.api.nvim_get_current_buf()
-    NVDialogs.input({
-      prompt = 'Save As',
-    }, function(filename)
-      if filename and filename ~= '' and vim.api.nvim_buf_is_valid(buf) then
-        local ok, err = pcall(vim.api.nvim_buf_call, buf, function()
-          NVEditing.save_as(filename)
-        end)
-        if not ok then
-          NVMessages.error('Save failed: ' .. tostring(err))
-        end
+    NVEditing.save_as_prompt(buf, function(ok, err)
+      if not ok then
+        NVMessages.error('Save failed: ' .. tostring(err))
       end
     end)
   else
@@ -95,21 +105,6 @@ local function yank_text(text)
   vim.fn.setreg('+', text)
   vim.fn.setreg('"', text)
   NVMessages.info('Yanked: ' .. text)
-end
-
---- Path relative to cwd when inside it, otherwise `~`-shortened.
----@param abs string
----@return string
-local function relpath(abs)
-  abs = vim.fs.normalize(vim.fn.fnamemodify(abs, ':p'))
-  local cwd = vim.fs.normalize(vim.fn.getcwd()):gsub('/+$', '')
-  if cwd == '' then
-    return abs:sub(1, 1) == '/' and abs:sub(2) or abs
-  end
-  if abs:sub(1, #cwd + 1) == cwd .. '/' then
-    return abs:sub(#cwd + 2)
-  end
-  return vim.fn.fnamemodify(abs, ':~')
 end
 
 --- Line range of the active (or last) visual selection, ordered.
@@ -175,7 +170,7 @@ function NVEditing.yank_ref(fmt, visual)
   if fmt == 'absolute' then
     display = vim.fs.normalize(vim.fn.fnamemodify(path, ':p'))
   elseif fmt == 'relative' then
-    display = relpath(path)
+    display = NVFS.display_path(path)
   else
     NVMessages.error('Invalid reference format: ' .. tostring(fmt))
     return nil
@@ -254,16 +249,11 @@ local route_actions = {
     if vim.api.nvim_buf_get_name(0) == '' then
       -- Like `:wq` on a new buffer, but asking for the name.
       local buf = vim.api.nvim_get_current_buf()
-      return NVDialogs.input({ prompt = 'Save As' }, function(filename)
-        if filename and filename ~= '' and vim.api.nvim_buf_is_valid(buf) then
-          local ok, err = pcall(vim.api.nvim_buf_call, buf, function()
-            NVEditing.save_as(filename)
-          end)
-          if not ok then
-            return NVMessages.error('Save failed: ' .. tostring(err))
-          end
-          NVQuit.close_current()
+      return NVEditing.save_as_prompt(buf, function(ok, err)
+        if not ok then
+          return NVMessages.error('Save failed: ' .. tostring(err))
         end
+        NVQuit.close_current()
       end)
     end
     local ok, err = pcall(vim.cmd, 'silent write')

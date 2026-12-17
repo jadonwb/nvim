@@ -339,9 +339,4 @@ function M.attach(buf)
   })
 end
 
---- Is `client` this server (for UI that lists real language servers)?
-function M.is(client)
-  return client and client.name == M.NAME
-end
-
 return M

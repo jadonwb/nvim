@@ -1,12 +1,8 @@
 -- Volt window plumbing.
 --
 -- Volt draws into a buffer; it does not create windows. This module owns the
--- parts every volt surface needs: a float (optionally with a dim backdrop), a
--- highlight namespace per window, and the render cycle (gen_data, size the
--- buffer, redraw).
---
--- Slot panels reuse `panel()`: they already own a window, so only the namespace
--- and the render cycle apply.
+-- parts every volt surface shares: a float (optionally with a dim backdrop),
+-- a highlight namespace per window, and the winbar and close-handle plumbing.
 
 NVUi = {}
 
@@ -16,29 +12,6 @@ NVUi = {}
 ---@field ns integer
 ---@field xpad integer
 ---@field backdrop? WinID
----@field source? WinID
-
---- Render a volt layout into a handle. Returns the height in rows.
----@param handle NVUiHandle
----@param layout table
----@param width integer
----@return integer height
-function NVUi.render(handle, layout, width)
-  local volt = require 'volt'
-  local volt_state = require 'volt.state'
-
-  pcall(require, 'volt.highlights')
-  volt.gen_data { { buf = handle.buf, layout = layout, xpad = handle.xpad, ns = handle.ns } }
-
-  local height = math.max(1, volt_state[handle.buf].h)
-  vim.bo[handle.buf].modifiable = true
-  volt.set_empty_lines(handle.buf, height, width)
-  vim.bo[handle.buf].modifiable = false
-  vim.api.nvim_buf_clear_namespace(handle.buf, handle.ns, 0, -1)
-  volt.redraw(handle.buf, 'all')
-
-  return height
-end
 
 --- Backdrop opacity shared by our floats, snacks, Lazy and Mason: black at
 --- this winblend (higher is lighter).
@@ -118,7 +91,7 @@ function NVUi.close_win(win)
 end
 
 --- Create a float that volt can draw into.
----@param opts? { border?: string, zindex?: integer, xpad?: integer, backdrop?: boolean, source?: WinID, enter?: boolean }
+---@param opts? { border?: string, zindex?: integer, xpad?: integer, backdrop?: boolean, enter?: boolean }
 ---@return NVUiHandle
 function NVUi.float(opts)
   opts = opts or {}
@@ -128,7 +101,7 @@ function NVUi.float(opts)
   vim.bo[buf].swapfile = false
 
   local ns = vim.api.nvim_create_namespace 'nvui-float'
-  local handle = { buf = buf, ns = ns, xpad = opts.xpad or 2, source = opts.source }
+  local handle = { buf = buf, ns = ns, xpad = opts.xpad or 2 }
 
   if opts.backdrop ~= false then
     local dim = vim.api.nvim_create_buf(false, true)
@@ -194,36 +167,7 @@ function NVUi.float(opts)
   return handle
 end
 
---- Place and size a float after rendering.
----@param handle NVUiHandle
----@param width integer
----@param height integer
----@param pos { row: integer, col: integer, relative?: string, win?: WinID }
-function NVUi.resize(handle, width, height, pos)
-  vim.api.nvim_win_set_config(handle.win, {
-    relative = pos.relative or 'editor',
-    win = pos.win,
-    row = pos.row,
-    col = pos.col,
-    width = width,
-    height = height,
-  })
-end
-
---- Adopt an existing window (a slot) for volt drawing.
----@param win WinID
----@param opts? { xpad?: integer }
----@return NVUiHandle
-function NVUi.panel(win, opts)
-  opts = opts or {}
-  local buf = vim.api.nvim_win_get_buf(win)
-  local ns = vim.api.nvim_create_namespace 'nvui-panel'
-  vim.wo[win].list = false
-  return { buf = buf, win = win, ns = ns, xpad = opts.xpad or 1 }
-end
-
---- Close a float and its backdrop. Panels are left alone: the window belongs to
---- the slot manager.
+--- Close a float and its backdrop.
 ---@param handle NVUiHandle
 function NVUi.close(handle)
   if handle.win and vim.api.nvim_win_is_valid(handle.win) then

@@ -5,7 +5,6 @@
 
 local M = {
   colorscheme = 'habamax',
-  plugin = nil,
 }
 
 local path = vim.fn.stdpath 'config' .. '/lua/plugins/theme.lua'
@@ -13,15 +12,9 @@ local ok, spec = pcall(dofile, path)
 
 if ok and type(spec) == 'table' then
   for _, item in ipairs(spec) do
-    if type(item) == 'table' then
-      local name = type(item[1]) == 'string' and item[1] or ''
-      if name:match 'arrowlake' then
-        M.plugin = item
-      end
-      -- Legacy form: LazyVim carried the colorscheme in opts.
-      if type(item.opts) == 'table' and type(item.opts.colorscheme) == 'string' then
-        M.colorscheme = item.opts.colorscheme
-      end
+    -- Legacy form: LazyVim carried the colorscheme in opts.
+    if type(item) == 'table' and type(item.opts) == 'table' and type(item.opts.colorscheme) == 'string' then
+      M.colorscheme = item.opts.colorscheme
     end
   end
 end

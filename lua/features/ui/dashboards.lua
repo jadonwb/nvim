@@ -48,10 +48,6 @@ local function commit_files(hash, cb)
   end)
 end
 
-local function vtable(rows, w, title)
-  return require 'volt.ui.table'(rows, w, 'NvLabel', title)
-end
-
 --- Selector strip: active view as a solid chip, the rest muted.
 local function tabs(w)
   local chunks = {}

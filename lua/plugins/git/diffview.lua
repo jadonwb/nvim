@@ -211,22 +211,6 @@ function dv_fn.hide_current_diff()
   vim.cmd 'DiffviewClose'
 end
 
-function dv_fn.inactive_diff()
-  local ok, dv = pcall(require, 'diffview.lib')
-  if not ok or not dv.views then
-    return nil
-  end
-  local tabs = vim.api.nvim_list_tabpages()
-  for _, tabpage in ipairs(tabs) do
-    for _, view in ipairs(dv.views) do
-      if view.tabpage == tabpage then
-        return tabpage
-      end
-    end
-  end
-  return nil
-end
-
 return {
   'dlyongemallo/diffview-plus.nvim',
   init = NVDiffview.setup,

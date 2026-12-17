@@ -253,7 +253,7 @@ function M.notify_waiting(id, what, detail)
   if not M.is_internal(id) then
     lines[#lines + 1] = 'Answer it in the TUI.'
   end
-  vim.notify(table.concat(lines, '\n'), vim.log.levels.WARN, { title = 'OpenCode' })
+  NVMessages.warn(table.concat(lines, '\n'), { title = 'OpenCode' })
 end
 
 M._handlers = handlers

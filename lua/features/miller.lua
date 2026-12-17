@@ -417,23 +417,11 @@ local function update_preview_now()
 end
 
 local function schedule_preview()
-  if state.preview_timer then
-    state.preview_timer:stop()
-    state.preview_timer:close()
-    state.preview_timer = nil
+  if not state.preview_timer then
+    state.preview_timer = vim.uv.new_timer()
   end
-  state.preview_timer = vim.uv.new_timer()
-  state.preview_timer:start(
-    25,
-    0,
-    vim.schedule_wrap(function()
-      if state.preview_timer then
-        state.preview_timer:close()
-        state.preview_timer = nil
-      end
-      update_preview_now()
-    end)
-  )
+  state.preview_timer:stop()
+  state.preview_timer:start(25, 0, vim.schedule_wrap(update_preview_now))
 end
 
 -- ── navigation & center canola buffer ──────────────────────────────────────
@@ -1139,7 +1127,7 @@ attach_center_keymaps = function(buf)
       end
     end,
   })
-  vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'BufWinEnter', 'BufWritePost' }, {
+  vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'BufWinEnter' }, {
     group = group,
     buffer = buf,
     callback = function()

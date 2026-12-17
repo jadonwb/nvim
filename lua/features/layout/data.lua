@@ -219,7 +219,6 @@ function M.refresh_git()
     if not status or status.code ~= 0 then
       M.git = { files = {}, ready = true, repo = false }
       emit 'changes'
-      emit 'session'
     else
       local stats = {}
       parse_numstat(results.unstaged and results.unstaged.stdout, stats, false)
@@ -265,7 +264,6 @@ function M.refresh_git()
         end
       end
       emit 'changes'
-      emit 'session'
     end
     if queued then
       queued = false
