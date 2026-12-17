@@ -61,13 +61,27 @@ function NVClose.order()
   return names
 end
 
+local function log()
+  return NVLog and NVLog.get 'nv-layout' or nil
+end
+
 local function each_handler(stop_on_true, skip)
+  local l = log()
   for _, name in ipairs(NVClose.priority) do
     local handler = NVClose._handlers[name]
     if handler and not (skip and skip[name]) then
       local ok, consumed = pcall(handler)
-      if ok and consumed and stop_on_true then
-        return true
+      if not ok then
+        if l then
+          l.warn('close handler failed', name, tostring(consumed))
+        end
+      elseif consumed then
+        if l then
+          l.debug('close consumed', name)
+        end
+        if stop_on_true then
+          return true
+        end
       end
     end
   end
@@ -75,8 +89,17 @@ local function each_handler(stop_on_true, skip)
     local handler = NVClose._handlers[name]
     if handler and not (skip and skip[name]) then
       local ok, consumed = pcall(handler)
-      if ok and consumed and stop_on_true then
-        return true
+      if not ok then
+        if l then
+          l.warn('close handler failed', name, tostring(consumed))
+        end
+      elseif consumed then
+        if l then
+          l.debug('close consumed', name)
+        end
+        if stop_on_true then
+          return true
+        end
       end
     end
   end

@@ -45,11 +45,20 @@ local stream = {
   wanted = false,
 }
 
+local function log()
+  return NVLog and NVLog.get 'nv-opencode' or nil
+end
+
 local function set_state(state)
   if M.state == state then
     return
   end
+  local prev = M.state
   M.state = state
+  local l = log()
+  if l then
+    l.debug('sse state', { from = prev, to = state })
+  end
   pcall(vim.api.nvim_exec_autocmds, 'User', { pattern = 'NVOpenCodeState', data = { state = state } })
 end
 
@@ -155,18 +164,32 @@ local function raw_request(server, method, path, body, cb, opts)
       .. ('data-binary = "%s"\n'):format(M._encode_body(body):gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\n', '\\n'):gsub('\r', '\\r'):gsub('\t', '\\t'))
   end
   argv[#argv + 1] = server.url .. path
+  local t0 = vim.uv.hrtime()
   local ok, err = pcall(M.spawn, argv, { text = true, stdin = stdin }, function(res)
     vim.schedule(function()
+      local ms = math.floor(((vim.uv.hrtime() - t0) / 1e6) * 100 + 0.5) / 100
       local decoded = decode(res.stdout)
+      local l = log()
       if res.code ~= 0 then
         local msg = type(decoded) == 'table' and (decoded.message or (decoded.error and (decoded.error.message or decoded.error))) or nil
-        cb(('%s %s: %s'):format(method, path, tostring(msg or vim.trim(res.stderr or '') or ('curl exit ' .. res.code))), decoded)
+        local err_text = ('%s %s: %s'):format(method, path, tostring(msg or vim.trim(res.stderr or '') or ('curl exit ' .. res.code)))
+        if l then
+          l.warn('http error', { method = method, path = path, code = res.code, duration_ms = ms, err = err_text })
+        end
+        cb(err_text, decoded)
         return
+      end
+      if l then
+        l.debug('http ok', { method = method, path = path, duration_ms = ms })
       end
       cb(nil, decoded)
     end)
   end)
   if not ok then
+    local l = log()
+    if l then
+      l.warn('http spawn failed', { method = method, path = path, err = tostring(err) })
+    end
     vim.schedule(function()
       cb('curl failed to start: ' .. tostring(err))
     end)
@@ -198,16 +221,30 @@ function M.discover(cb)
     end
   end
   local regs = M.registrations()
+  local l = log()
+  if l then
+    l.debug('discover start', { candidates = #regs })
+  end
   local function try(i)
     local reg = regs[i]
     if not reg then
-      return finish(nil, #regs == 0 and 'No OpenCode service registered (run `opencode` once)' or 'No registered OpenCode service answers')
+      local msg = #regs == 0 and 'No OpenCode service registered (run `opencode` once)' or 'No registered OpenCode service answers'
+      if l then
+        l.warn('discover failed', { candidates = #regs, err = msg })
+      end
+      return finish(nil, msg)
+    end
+    if l then
+      l.debug('discover probe', { index = i, url = reg.url })
     end
     raw_request(reg, 'GET', '/api/info', nil, function(err, info)
       if err or type(info) ~= 'table' then
         return try(i + 1)
       end
       reg.version = info.version or reg.version
+      if l then
+        l.debug('discover connected', { url = reg.url, version = reg.version })
+      end
       finish(reg)
     end, { timeout = 3 })
   end
@@ -298,10 +335,16 @@ function M._parse(state, chunk, on_event, on_beat)
     state.buf = state.buf:sub(nl + 1)
     if line == '' then
       if #state.data > 0 then
-        local event = decode(table.concat(state.data, '\n'))
+        local payload = table.concat(state.data, '\n')
+        local event = decode(payload)
         state.data = {}
         if event then
           on_event(event)
+        else
+          local l = log()
+          if l then
+            l.warn('sse malformed json frame', { bytes = #payload, preview = payload:sub(1, 120) })
+          end
         end
       end
     elseif line:sub(1, 1) == ':' then
@@ -329,9 +372,14 @@ local function schedule_reconnect()
   if not stream.wanted or stream.retry then
     return
   end
+  local delay = stream.backoff
+  local l = log()
+  if l then
+    l.debug('sse reconnect scheduled', { delay_ms = delay })
+  end
   stream.retry = vim.uv.new_timer()
   stream.retry:start(
-    stream.backoff,
+    delay,
     0,
     vim.schedule_wrap(function()
       stop_timer 'retry'
@@ -351,6 +399,10 @@ local function reset_heartbeat()
     0,
     vim.schedule_wrap(function()
       -- Silent for too long: drop it; on_exit reconnects.
+      local l = log()
+      if l then
+        l.warn('sse heartbeat timeout', { deadline_ms = M.HEARTBEAT_DEADLINE_MS })
+      end
       if stream.proc then
         pcall(stream.proc.kill, stream.proc, 15)
       end
@@ -391,8 +443,12 @@ connect = function()
           end, reset_heartbeat)
         end)
       end,
-    }, function()
+    }, function(res)
       vim.schedule(function()
+        local l = log()
+        if l then
+          l.debug('sse stream exited', { code = res and res.code, signal = res and res.signal })
+        end
         stream.proc = nil
         stop_timer 'timer'
         -- The service may have restarted elsewhere: re-discover next time.

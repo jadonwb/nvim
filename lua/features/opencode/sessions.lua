@@ -37,6 +37,10 @@ M.activity = {}
 ---@type table<string, boolean>
 local tracked = {}
 
+local function log()
+  return NVLog and NVLog.get 'nv-opencode' or nil
+end
+
 local function changed(id)
   vim.schedule(function()
     pcall(vim.api.nvim_exec_autocmds, 'User', { pattern = 'NVOpenCodeSession', data = { id = id }, modeline = false })
@@ -78,6 +82,10 @@ local function set_busy(id, busy)
   if not busy then
     M.activity[id] = nil
   end
+  local l = log()
+  if l then
+    l.debug('session busy state', { id = id, busy = busy })
+  end
   if busy then
     pcall(function()
       require('features.layout.data').start_spinner()
@@ -95,6 +103,10 @@ function M.track(id, cb, force)
   end
   local fresh = not tracked[id]
   tracked[id] = true
+  local l = log()
+  if l and (fresh or force) then
+    l.debug('session track', { id = id, fresh = fresh, force = force == true })
+  end
   C.connect()
   if not (fresh or force or cb) then
     return
@@ -111,20 +123,34 @@ function M.track(id, cb, force)
       cb(M.info[id], err)
     end
   end)
-  C.pending(id, function(_, p)
+  C.pending(id, function(perr, p)
     local entry = { permissions = {}, forms = {} }
-    for _, req in ipairs(p.permissions or {}) do
+    for _, req in ipairs(p and p.permissions or {}) do
       entry.permissions[req.id] = req
     end
-    for _, form in ipairs(p.forms or {}) do
+    for _, form in ipairs(p and p.forms or {}) do
       entry.forms[form.id] = form
     end
     M.pending[id] = entry
+    if l then
+      l.debug('session pending catch-up', {
+        id = id,
+        permissions = vim.tbl_count(entry.permissions),
+        forms = vim.tbl_count(entry.forms),
+        err = perr,
+      })
+    end
     changed(id)
   end)
 end
 
 function M.untrack(id)
+  if tracked[id] then
+    local l = log()
+    if l then
+      l.debug('session untrack', { id = id })
+    end
+  end
   tracked[id] = nil
   changed(id)
 end
@@ -261,13 +287,22 @@ M._handlers = handlers
 --- Route one event (exposed for tests).
 function M.handle(event)
   local id = C.session_of(event)
+  local l = log()
   if not (id and tracked[id]) then
+    if l then
+      l.trace('session event ignored (untracked)', { type = event and event.type, id = id })
+    end
     return
   end
   local h = handlers[event.type]
   if h then
+    if l then
+      l.trace('session event handled', { type = event.type, id = id })
+    end
     h(event.data, id)
     changed(id)
+  elseif l then
+    l.trace('session event ignored (no handler)', { type = event.type, id = id })
   end
 end
 

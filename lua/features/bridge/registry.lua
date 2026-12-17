@@ -11,6 +11,13 @@
 
 local M = {}
 
+local function log()
+  return NVLog and NVLog.get 'nv-bridge' or nil
+end
+
+---@type string|nil
+local last_sessions_key = nil
+
 ---@return string
 local function dir()
   local runtime = vim.env.XDG_RUNTIME_DIR
@@ -23,6 +30,21 @@ end
 ---@return string
 local function file()
   return dir() .. '/' .. vim.fn.getpid() .. '.json'
+end
+
+M.dir = dir
+M.path = file
+
+--- Read this editor's current registry JSON (or nil if absent/unreadable).
+---@return table|nil, string|nil
+function M.read_self()
+  local path = file()
+  local ok, lines = pcall(vim.fn.readfile, path)
+  if not ok or type(lines) ~= 'table' or #lines == 0 then
+    return nil, path
+  end
+  local okd, decoded = pcall(vim.json.decode, table.concat(lines, '\n'))
+  return okd and decoded or nil, path
 end
 
 --- Publish (or refresh) this editor's entry.
@@ -40,6 +62,14 @@ function M.write()
   if NVOpenCodeSessions and NVOpenCodeSessions.bound then
     sessions = NVOpenCodeSessions.bound()
   end
+  local sessions_key = table.concat(sessions, ',')
+  if sessions_key ~= last_sessions_key then
+    last_sessions_key = sessions_key
+    local l = log()
+    if l then
+      l.debug('registry bound sessions updated', { sessions = sessions, cwd = vim.fn.getcwd() })
+    end
+  end
   local data = {
     server = server,
     cwd = vim.fn.getcwd(),
@@ -49,15 +79,27 @@ function M.write()
     sessions = #sessions > 0 and sessions or vim.empty_dict(),
   }
 
-  pcall(function()
+  local ok, err = pcall(function()
     vim.fn.mkdir(dir(), 'p')
     vim.fn.writefile({ vim.json.encode(data) }, file())
   end)
+  if not ok then
+    local l = log()
+    if l then
+      l.warn('registry write failed', { path = file(), err = tostring(err) })
+    end
+  end
 end
 
 --- Remove this editor's entry.
 function M.remove()
-  pcall(vim.fn.delete, file())
+  local ok, err = pcall(vim.fn.delete, file())
+  if not ok then
+    local l = log()
+    if l then
+      l.warn('registry remove failed', { path = file(), err = tostring(err) })
+    end
+  end
 end
 
 --- Is a pid still running? Killing with signal 0 only checks.
@@ -76,12 +118,32 @@ end
 --- crashed editors never run VimLeavePre.
 function M.prune()
   local self = vim.fn.getpid()
+  local l = log()
   for _, path in ipairs(vim.fn.glob(dir() .. '/*.json', false, true)) do
     local ok, lines = pcall(vim.fn.readfile, path)
-    local entry = ok and lines[1] and vim.json.decode(lines[1]) or nil
-    local pid = entry and tonumber(entry.pid)
-    if pid and pid ~= self and not alive(pid) then
-      pcall(vim.fn.delete, path)
+    if not ok then
+      if l then
+        l.warn('registry prune read failed', { path = path, err = tostring(lines) })
+      end
+    else
+      local okd, entry = pcall(vim.json.decode, lines[1] or '')
+      if not okd or type(entry) ~= 'table' then
+        if l then
+          l.warn('registry prune malformed entry', { path = path })
+        end
+      else
+        local pid = tonumber(entry.pid)
+        if pid and pid ~= self and not alive(pid) then
+          local dok, derr = pcall(vim.fn.delete, path)
+          if not dok then
+            if l then
+              l.warn('registry prune delete failed', { path = path, pid = pid, err = tostring(derr) })
+            end
+          elseif l then
+            l.debug('registry pruned stale entry', { path = path, pid = pid })
+          end
+        end
+      end
     end
   end
 end

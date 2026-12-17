@@ -62,6 +62,10 @@ local api = vim.api
 local applying = 0 -- >0 while this module changes windows itself
 local exiting = false
 
+local function log()
+  return NVLog and NVLog.get 'nv-layout' or nil
+end
+
 local function busy(fn)
   applying = applying + 1
   local ok, err = pcall(fn)
@@ -577,6 +581,10 @@ function NVSlots.enforce()
   end
   local geo = NVSlots.geometry(open, tab.sizes or {})
   NVSlots._screen = vim.o.columns .. 'x' .. vim.o.lines
+  local l = log()
+  if l then
+    l.trace('enforce', { screen = NVSlots._screen, open = open })
+  end
   busy(function()
     -- Fixed sizes keep *other* windows from stealing a slot's space; while
     -- applying the geometry the slots must be free to trade with each other.
@@ -689,6 +697,10 @@ function NVSlots.repair()
       end
     end
     if not center_win() then
+      local l = log()
+      if l then
+        l.debug('repair: rebuilding missing content window', { missing = missing })
+      end
       -- Only slots left (`:q!`, `:close`, a plugin closed the content
       -- window): make a new content window first, showing the buffer that
       -- was there, so no panel is mistaken for the content.
@@ -721,6 +733,10 @@ function NVSlots.repair()
     if #missing == 0 then
       return
     end
+    local l = log()
+    if l then
+      l.debug('repair: restoring missing slots', { missing = missing })
+    end
     table.sort(missing, function(a, b)
       return vim.fn.index(NVSlots.order, a) < vim.fn.index(NVSlots.order, b)
     end)
@@ -732,6 +748,10 @@ function NVSlots.repair()
   end)
   repairing = false
   if not ok then
+    local l = log()
+    if l then
+      l.warn('repair failed', tostring(err))
+    end
     NVMessages.warn('layout repair failed: ' .. tostring(err))
   end
 end
@@ -1046,6 +1066,10 @@ function NVSlots.check_room()
     if vim.tbl_count(cols) <= 1 and not reader then
       local names = tab.room
       tab.room = nil
+      local l = log()
+      if l then
+        l.debug('check_room: restoring side panels', { slots = names })
+      end
       for _, name in ipairs(NVSlots.order) do
         if vim.tbl_contains(names, name) then
           NVSlots.ensure(name)
@@ -1069,6 +1093,10 @@ function NVSlots.check_room()
     end
     if #closed > 0 then
       tab.room = closed
+      local l = log()
+      if l then
+        l.debug('check_room: hiding side panels for width', { slots = closed, columns = vim.o.columns })
+      end
       NVSlots.enforce()
     end
   end

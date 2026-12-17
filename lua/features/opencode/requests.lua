@@ -18,6 +18,10 @@ local M = {}
 local C = require 'features.opencode.client'
 local S = require 'features.opencode.sessions'
 
+local function log()
+  return NVLog and NVLog.get 'nv-opencode' or nil
+end
+
 --- Open prompts by request/form id, closed when answered elsewhere.
 ---@type table<string, { close: fun() }>
 local open = {}
@@ -34,6 +38,10 @@ local function close_prompt(id)
   local p = open[id]
   open[id] = nil
   if p and p.close then
+    local l = log()
+    if l then
+      l.debug('request prompt closed externally', { id = id })
+    end
     pcall(p.close, p)
   end
 end
@@ -82,6 +90,10 @@ function M.permission(req)
       return
     end
     local function send(message)
+      local l = log()
+      if l then
+        l.debug('permission reply', { session = req.sessionID, id = req.id, decision = choice.reply })
+      end
       C.reply_permission(req.sessionID, req.id, choice.reply, message, function(err)
         if err then
           NVMessages.warn('opencode: ' .. err)
@@ -408,10 +420,16 @@ function M.setup()
     pattern = 'NVOpenCode:permission.asked',
     callback = function(ev)
       local req = ev.data.data
+      local l = log()
       if internal(req.sessionID) then
+        if l then
+          l.debug('permission asked (internal)', { session = req.sessionID, id = req.id, action = req.action })
+        end
         vim.schedule(function()
           M.permission(req)
         end)
+      elseif l then
+        l.trace('permission asked ignored (non-internal)', { session = req.sessionID, id = req.id })
       end
     end,
   })
@@ -420,10 +438,16 @@ function M.setup()
     pattern = 'NVOpenCode:form.created',
     callback = function(ev)
       local form = ev.data.data.form
+      local l = log()
       if internal(form.sessionID) then
+        if l then
+          l.debug('form created (internal)', { session = form.sessionID, id = form.id, title = form.title })
+        end
         vim.schedule(function()
           M.form(form)
         end)
+      elseif l then
+        l.trace('form created ignored (non-internal)', { session = form.sessionID, id = form.id })
       end
     end,
   })

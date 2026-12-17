@@ -9,6 +9,7 @@
 
 require 'core.keymap'
 require 'core.messages'
+require 'core.log'
 require 'core.screen'
 require 'core.borders'
 require 'core.keys'
