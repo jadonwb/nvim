@@ -357,26 +357,21 @@ The list fills only when asked and shows in the bottom panel; see
 
 | Key  | Action                                             | Mode |
 | ---- | -------------------------------------------------- | ---- |
-| `aI` | Prompt: add a reference to this file               | n    |
-| `ac` | OpenCode command → prompt                          | n    |
-| `ad` | Prompt: add diagnostics                            | n    |
-| `ae` | Quick AI: explain function / context               | n    |
-| `ae` | Quick AI: explain selection                        | v    |
-| `af` | Quick AI: locate file / symbol & jump              | n    |
-| `ag` | OpenCode agent                                     | n    |
-| `ai` | Prompt: add a reference to this line               | n    |
-| `ai` | Prompt: add a reference to these lines             | v    |
-| `ak` | OpenCode skill → prompt                            | n    |
-| `am` | OpenCode model                                     | n    |
-| `an` | New OpenCode session (nvim)                        | n    |
-| `ao` | Prompt: add a reference to a motion                | n    |
-| `ar` | Quick AI: fill / rewrite function (diff preview)   | n    |
-| `ar` | Quick AI: fill / rewrite selection (diff preview)  | v    |
-| `as` | Attach OpenCode session                            | n    |
-| `at` | Toggle OpenCode editor RPC control                 | n    |
-| `av` | OpenCode variant (thinking level)                  | n    |
-| `aw` | Answer what OpenCode is waiting on                 | n    |
-| `ax` | Interrupt the OpenCode session                     | n    |
+| `aI` | Prompt: add a reference to this file   | n    |
+| `ac` | OpenCode command → prompt              | n    |
+| `ad` | Prompt: add diagnostics                | n    |
+| `ag` | OpenCode agent                         | n    |
+| `ai` | Prompt: add a reference to this line   | n    |
+| `ai` | Prompt: add a reference to these lines | v    |
+| `ak` | OpenCode skill → prompt                | n    |
+| `am` | OpenCode model                         | n    |
+| `an` | New OpenCode session (nvim)            | n    |
+| `ao` | Prompt: add a reference to a motion    | n    |
+| `as` | Attach OpenCode session                | n    |
+| `at` | Toggle OpenCode editor RPC control     | n    |
+| `av` | OpenCode variant (thinking level)      | n    |
+| `aw` | Answer what OpenCode is waiting on     | n    |
+| `ax` | Interrupt the OpenCode session         | n    |
 
 In the prompt panel: `CR` send (accepts a completion when one is selected),
 `M-CR` steer the running turn, `S-CR` / `C-j` new line, `M-a` transcript.
@@ -401,7 +396,6 @@ previews a reference, `gd` opens it.
 | `:NVExtras`     | language extras dashboard, or `<pack> [on\|off]`                                       |      |
 | `:NVLayout`     | open / close / slot <name> / provider <slot> <name> / swap <a> <b> / status            |      |
 | `:NVLog`        | scoped file-backed logs: `status`, `level <lvl> [scope]`, `open`, `clear`              |      |
-| `:NVQuick`      | fast ephemeral in-editor AI: `locate`, `explain`, `fill`, `cancel`                     |      |
 
 ## Notes
 

@@ -229,6 +229,11 @@ require('features.bridge.registry').write()
 local entry_file = vim.fn.glob(vim.env.XDG_RUNTIME_DIR .. '/nvim-bridge/*.json', false, true)[1]
 local entry = entry_file and vim.json.decode(table.concat(vim.fn.readfile(entry_file), '\n')) or {}
 add('registry sessions=' .. tostring(type(entry.sessions) == 'table' and vim.tbl_contains(entry.sessions, 'ses_int') and vim.tbl_contains(entry.sessions, 'ses_ext')))
+add('registry control=' .. tostring(type(entry.control_sessions) == 'table' and vim.tbl_contains(entry.control_sessions, 'ses_int') and not vim.tbl_contains(entry.control_sessions, 'ses_ext')))
+S.set_control('ses_ext', true)
+require('features.bridge.registry').write()
+entry = vim.json.decode(table.concat(vim.fn.readfile(entry_file), '\n'))
+add('registry opt_in=' .. tostring(vim.tbl_contains(entry.control_sessions, 'ses_ext') and vim.tbl_contains(entry.control_opt_in, 'ses_ext')))
 S.untrack 'ses_ext'
 require('features.bridge.registry').write()
 entry = vim.json.decode(table.concat(vim.fn.readfile(entry_file), '\n'))
@@ -244,6 +249,8 @@ local registry = vim.fn.glob(vim.env.XDG_RUNTIME_DIR .. '/nvim-bridge/*.json', f
 add('registry=' .. tostring(#registry == 1))
 add('open_file=' .. tostring(NVBridge.open_file(vim.env.PROBE_FILE, 2)))
 add('open_line=' .. vim.api.nvim_win_get_cursor(0)[1])
+local ctx = vim.json.decode(NVBridge.call_json('context', '{}'))
+add('bridge context=' .. tostring(ctx.ok and ctx.data and ctx.data.line == 2))
 add('show_text=' .. tostring(NVBridge.show_text('Report', 'line one\nline two') and vim.bo.filetype == 'markdown'))
 
 io.write('\n' .. table.concat(out, '\n') .. '\n')
@@ -301,6 +308,8 @@ check 'when neq=false'
 check 'hidden skipped=false'
 check 'describe=edit a.lua (+1)'
 check 'registry sessions=true'
+check 'registry control=true'
+check 'registry opt_in=true'
 check 'untracked leaves registry=true'
 check 'idle panel=true'
 check 'shown panel=false'
@@ -308,6 +317,7 @@ check 'other slots=false'
 check 'registry=true'
 check 'open_file=true'
 check 'open_line=2'
+check 'bridge context=true'
 check 'show_text=true'
 
 [ "$fail" = 0 ] && echo 'bridge: pass' || { echo 'bridge: FAIL'; exit 1; }

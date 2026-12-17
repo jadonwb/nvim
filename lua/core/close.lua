@@ -5,7 +5,6 @@ NVClose.priority = {
   'diffview',
   'compare',
   'lsp_popup',
-  'quick_ai',
   'lsp_signature',
   'nvlazy',
   'dashboard',

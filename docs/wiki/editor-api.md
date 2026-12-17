@@ -45,7 +45,6 @@ nvim --server "$NVIM" --remote-expr 'v:lua.NVSlots.toggle_slot("bottom")'
 | `NVBridge.show_text(title, text)`                                         | show read-only text in the editing area                                            |
 | `NVOpenCodeSessions`                                                      | followed sessions: `info`, `busy`, `waiting(id)`, `target_id()`, `is_internal(id)`, `control_enabled(id)` |
 | `NVLog` / `:NVLog [status\|level\|open\|clear]`                           | scoped file-backed diagnostic loggers (`nv-config`, `nv-opencode`, `nv-bridge`, `nv-layout`) |
-| `NVQuick` / `:NVQuick <locate\|explain\|fill\|cancel>`                    | fast ephemeral in-editor AI workflows                                              |
 | `:NVAgent [text]`                                                         | open the transcript, or send `text`; `new`, `stop`, `reconnect`, `status`, `bridge`, `control` |
 
 Slot names: `left`, `right_top`, `right_mid`, `right_bottom`, `bottom`. Built-in

@@ -10,7 +10,7 @@ lands:
 
 1. **Phase 1 — Cleanup, Hardening & Split/UI Consistency** _(completed)_
 2. **Phase 2 — Unified File Navigation/Editing & Preview** _(completed)_
-3. **Phase 3 — OpenCode Internal vs. External Separation** _(completed)_
+3. **Phase 3 — OpenCode Internal vs. External Separation** _(in progress)_
 4. **Phase 4 — Data Science / R / Jupyter / Plotting**
 
 ---
@@ -80,7 +80,7 @@ renderer.
 
 ---
 
-## Phase 3 — OpenCode Internal vs. External Separation _(completed)_
+## Phase 3 — OpenCode Internal vs. External Separation _(in progress)_
 
 **Goal:** Further separate internal Neovim-driven OpenCode sessions from
 external long-running agentic sessions, give the internal Neovim agent dedicated
@@ -153,33 +153,17 @@ Completed prep (`511890c`, `2ff1c33`) and Phase 3 implementation:
     on control-authorized sessions or explicitly opted-in external sessions
     (`:NVAgent control on` / `<leader>at`).
 
-### Fast In-Editor AI Workflows
+### Prompt Popup, Bottom Panel Separation & Agent-Driven Results
 
-- [x] Separated quick, ephemeral in-editor actions
-      ([`lua/features/opencode/quick.lua`](../lua/features/opencode/quick.lua))
-      from the long-lived transcript panel (throwaway `origin = "nvim-quick"`
-      sessions deleted on exit):
-  - `<leader>af` / `:NVQuick locate [query]`: locate & jump to file/line
-    (direct jump on single match, picker on multiple).
-  - `<leader>ae` / `:NVQuick explain`: explain enclosing Treesitter function or
-    visual selection in a streaming ephemeral float (`NVClose` registered).
-  - `<leader>ar` / `:NVQuick fill [instruction]`: generate replacement code and
-    review in a side-by-side diff preview tab (`da` accept in-place, `dr`/`q`
-    reject).
-- [x] Benchmarked OpenCode session latency for inline autocomplete / next-edit
-      suggestions (2026-12-17 against local OpenCode v2.6.1):
-  - Session creation: `4–9 ms`.
-  - `opencode-go/deepseek-v4.1-flash-fast`: cold TTFT `2860 ms` (`2871 ms`
-    total), warm TTFT `419 ms` (`428 ms` total).
-  - `opencode-go/muse-ember-1.1`: cold TTFT `1303 ms` (`1314 ms` total), warm
-    TTFT `538 ms` (`556 ms` total).
-  - `opencode-go/claude-haiku-5-5`: cold TTFT `1011 ms` (`1025 ms` total), warm
-    TTFT `1059 ms` (`1079 ms` total).
-  - **Decision:** Full OpenCode agent sessions work well for on-demand quick
-    workflows (`1–3 s`), but are too slow for keystroke-level ghost-text
-    autocomplete (`>400 ms` warm TTFT, `>1000 ms` cold). Deferred inline
-    ghost-text autocomplete unless backed by a dedicated lightweight FIM
-    endpoint without agent/tool overhead.
+- [ ] Separate **terminal** and **quickfix** in the bottom slot (occupying the
+      same space when opened, without a shared Prompt/Terminal/Quickfix tab
+      strip), and move the **prompt** to a dedicated floating popup window.
+- [ ] Add a configurable **preset prompt menu** for quick actions (extensible in
+      config) instead of per-action keymaps/commands.
+- [ ] Give the internal `nvim` agent **editor output tools** (explain/show,
+      propose edit/diff, push locate results → notify + keymap to open picker).
+- [ ] Align the **external OpenCode** flow more closely with
+      `nickjvandyke/opencode.nvim` (lightweight ask/select/context sending).
 
 ---
 

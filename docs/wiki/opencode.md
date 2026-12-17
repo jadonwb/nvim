@@ -217,20 +217,6 @@ ${XDG_RUNTIME_DIR}/nvim-bridge/<pid>.json
 | `context`           | active file, cursor, listed buffers, and current-buffer diagnostics                           |
 | `diagnostics`       | diagnostics for a file (`path`) or the whole workspace                                        |
 
-## Fast in-editor workflows (`NVQuick`)
-
-`features/opencode/quick.lua` provides ephemeral actions that run on throwaway
-sessions (`metadata.origin = "nvim-quick"`, `agent = "nvim"`, fast model
-`opencode-go/deepseek-v4.1-flash-fast`, deleted on exit) without touching the
-attached target session or transcript panel:
-
-| Key          | Command                     | Action                                                                      |
-| ------------ | --------------------------- | --------------------------------------------------------------------------- |
-| `<leader>af` | `:NVQuick locate [query]`   | Locate matching `file:line` and jump directly (or pick when multiple match) |
-| `<leader>ae` | `:NVQuick explain`          | Stream explanation of enclosing Treesitter definition / selection in float  |
-| `<leader>ar` | `:NVQuick fill [prompt]`    | Generate replacement for definition / selection in a diff preview tab       |
-| `<leader>at` | `:NVAgent control [on/off]` | Toggle Neovim RPC control authorization for the attached target session     |
-
 All of it goes through `nvim --server … --remote-expr` against the editor API
 ([editor API](editor-api.md)).
 

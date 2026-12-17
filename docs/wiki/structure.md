@@ -126,4 +126,3 @@ Shared LuaLS type aliases (`BufID`, `WinID`, etc.).
 | `tests/*.sh`                                        | headless suites: layout, session, notify, lsp-ui, bridge, rpc, launch, extras, ui2, compat, dashboard, restart, files |
 | `docs/wiki/`                                        | this wiki                                                                                                      |
 | `docs/ROADMAP.md`                                   | planned enhancements and TODOs                                                                                 |
-| `docs/archive/`                                     | refactor design notes and review history                                                                       |
