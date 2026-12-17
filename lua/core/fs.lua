@@ -170,3 +170,45 @@ function NVFS.open_external(path)
   NVMessages.error('Could not open externally: ' .. vim.fn.fnamemodify(abs, ':t'))
   return false
 end
+
+--- Read the current git branch from `.git/HEAD` without spawning a process.
+--- Handles regular repositories and linked worktrees/submodules (where `.git`
+--- is a file pointing to `gitdir: ...`).
+---@param dir? string
+---@return boolean in_repo
+---@return string|nil branch
+function NVFS.git_branch(dir)
+  local start = dir or vim.fn.getcwd()
+  local dotgit = vim.fs.find('.git', { path = start, upward = true })[1]
+  if not dotgit then
+    return false, nil
+  end
+  local stat = vim.uv.fs_stat(dotgit)
+  if not stat then
+    return false, nil
+  end
+  local gitdir = dotgit
+  if stat.type == 'file' then
+    local fd = io.open(dotgit, 'r')
+    local line = fd and fd:read '*l'
+    if fd then
+      fd:close()
+    end
+    local rel = line and line:match '^gitdir:%s*(.-)%s*$'
+    if not rel or rel == '' then
+      return false, nil
+    end
+    gitdir = rel:sub(1, 1) == '/' and rel or vim.fs.normalize(vim.fs.joinpath(vim.fs.dirname(dotgit), rel))
+  end
+  local fd = io.open(vim.fs.joinpath(gitdir, 'HEAD'), 'r')
+  if not fd then
+    return false, nil
+  end
+  local head = fd:read '*l'
+  fd:close()
+  if not head then
+    return true, nil
+  end
+  local branch = head:match '^ref:%s*refs/heads/(.+)%s*$'
+  return true, branch and vim.trim(branch) or nil
+end

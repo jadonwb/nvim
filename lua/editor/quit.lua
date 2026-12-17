@@ -360,7 +360,7 @@ function NVQuit.restart()
     if vim.o.winwidth < vim.o.winminwidth then
       vim.o.winwidth = math.max(20, vim.o.winminwidth)
     end
-    local command = NVCompat.restart .. ' lua require("editor.session").restore_restart(' .. string.format('%q', file) .. ')'
+    local command = 'restart! lua require("editor.session").restore_restart(' .. string.format('%q', file) .. ')'
     vim.env.NVIM_RESTART_SNAPSHOT = file
     local ok, err = pcall(vim.cmd, command)
     vim.env.NVIM_RESTART_SNAPSHOT = nil

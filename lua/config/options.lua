@@ -122,9 +122,10 @@ vim.opt.grepformat = '%f:%l:%c:%m'
 
 vim.opt.spelllang = { 'en' }
 
--- W, I, c, C from LazyVim
+-- W, I, c, C from LazyVim; s silences search-wrap notices; u silences undo/redo messages (0.13).
 vim.opt.shortmess:append {
   s = true,
+  u = true,
 }
 
 vim.opt.updatetime = 200

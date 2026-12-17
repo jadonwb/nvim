@@ -19,7 +19,7 @@ local WINHIGHLIGHT = table.concat({
   'NormalFloat:NvRaised',
   'FloatBorder:NvRaisedBorder',
   'FloatTitle:NvPopupTitle',
-  'FloatFooter:NvDialogHint',
+  'FloatFooter:NvMuted',
   'CursorLine:NvRaised',
 }, ',')
 
@@ -52,29 +52,18 @@ local function make_restore_insert(was_insert)
   end
 end
 
---- Footer hint text: muted, on the surface's own background (NvMuted has no
---- background, so in a footer it would sit on a block of Normal).
-local function hint_hl()
-  local muted = vim.api.nvim_get_hl(0, { name = 'NvMuted', link = false })
-  local raised = vim.api.nvim_get_hl(0, { name = 'NvRaised', link = false })
-  vim.api.nvim_set_hl(0, 'NvDialogHint', { fg = muted.fg, bg = raised.bg })
-end
-hint_hl()
-vim.api.nvim_create_autocmd('ColorScheme', {
-  group = vim.api.nvim_create_augroup('NV dialogs', { clear = true }),
-  callback = hint_hl,
-})
-
 --- Footer chips: { { key, label }, … } → ` key  label ` chunks.
+--- In Neovim 0.13 FloatFooter combines with the window-local Normal background
+--- (NvRaised), so NvMuted works directly without a dedicated highlight group.
 ---@param keys string[][]
 local function footer(keys)
   local chunks = {}
   for i, k in ipairs(keys) do
     if i > 1 then
-      chunks[#chunks + 1] = { ' ', 'NvDialogHint' }
+      chunks[#chunks + 1] = { ' ', 'NvMuted' }
     end
     chunks[#chunks + 1] = { ' ' .. k[1] .. ' ', 'NvKey' }
-    chunks[#chunks + 1] = { ' ' .. k[2] .. ' ', 'NvDialogHint' }
+    chunks[#chunks + 1] = { ' ' .. k[2] .. ' ', 'NvMuted' }
   end
   return chunks
 end

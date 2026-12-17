@@ -164,8 +164,8 @@ local function resize_columns()
   local total = vim.o.columns - 2 -- two vertical WinSeparators
   local w_left = math.max(12, math.floor(total * 0.10))
   local w_center = math.max(24, math.floor(total * 0.40))
-  pcall(vim.api.nvim_win_set_width, state.parent_win, w_left)
-  pcall(vim.api.nvim_win_set_width, state.center_win, w_center)
+  pcall(vim.api.nvim_win_resize, state.parent_win, w_left, -1)
+  pcall(vim.api.nvim_win_resize, state.center_win, w_center, -1)
 end
 
 -- ── winbars & staging badges ───────────────────────────────────────────────

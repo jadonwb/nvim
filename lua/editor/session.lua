@@ -12,8 +12,7 @@ function M.current()
   end
   local cwd = NVEnv.startup.cwd
   local name = cwd:gsub('[\\/:]+', '%%')
-  local branches = vim.fn.systemlist { 'git', '-C', cwd, 'branch', '--show-current' }
-  local branch = vim.v.shell_error == 0 and branches[1] or nil
+  local _, branch = NVFS.git_branch(cwd)
   if branch and branch ~= '' and branch ~= 'main' and branch ~= 'master' then
     name = name .. '%%' .. branch:gsub('[\\/:]+', '%%')
   end

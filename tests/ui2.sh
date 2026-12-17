@@ -23,12 +23,10 @@ local ok, err = pcall(vim.api.nvim_exec_autocmds, 'UIEnter', {})
 add('setup ok=' .. tostring(ok) .. (ok and '' or (' ' .. tostring(err):sub(1, 200))))
 local ui2 = require 'vim._core.ui2'
 local cfg = ui2.cfg.msg
--- The default target is `msg` on either version (0.12: `target`, 0.13:
--- `targets.default`); cmdheight 0 would draw `cmd` over the statusline.
-local default = cfg.targets.default or cfg.target
-add('default target=' .. tostring(default))
+-- The default target is `msg`; cmdheight 0 would draw `cmd` over the statusline.
+add('default target=' .. tostring(cfg.targets.default))
 add('emsg target=' .. tostring(cfg.targets.emsg))
-local timeout = vim.fn.has 'nvim-0.13' == 1 and vim.o.messagesopt:match 'timeout:(%d+)' or (cfg.msg and cfg.msg.timeout)
+local timeout = vim.o.messagesopt:match 'timeout:(%d+)'
 add('timeout=' .. tostring(timeout))
 add('cmdline pinned=' .. tostring(require('vim._core.ui2.cmdline').__nv_pinned == true))
 

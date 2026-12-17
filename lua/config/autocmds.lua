@@ -7,7 +7,7 @@
 -- (Neovim 0.13), so there is no checktime autocmd here.
 
 -- Yanked and put text flash briefly.
-vim.api.nvim_create_autocmd(NVCompat.events { 'TextYankPost', 'TextPutPost' }, {
+vim.api.nvim_create_autocmd({ 'TextYankPost', 'TextPutPost' }, {
   group = vim.api.nvim_create_augroup('NV highlight_yank', { clear = true }),
   callback = function()
     vim.hl.hl_op()

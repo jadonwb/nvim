@@ -31,9 +31,7 @@ local function deferred(layout, agent)
 end
 
 function M.setup()
-  -- Set the leader, install compatibility APIs, and intercept UI calls before
-  -- plugin specs are evaluated.
-  require 'core.compat'
+  -- Set the leader and intercept UI calls before plugin specs are evaluated.
   require 'config.options'
   require 'config.autocmds'
   require 'core'

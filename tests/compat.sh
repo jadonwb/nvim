@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# The 0.13 APIs the config is written against, on whichever Neovim runs it:
-# on 0.12 these are core/compat.lua's polyfills, on 0.13 the real thing.
-# Run under both (PATH=<nightly>/bin:$PATH tests/compat.sh).
+# Native Neovim 0.13 APIs the config relies on (vim.async, ev.win, anchored
+# resize, vim.uri, winpinned, 'autoread' file watchers, vim.log, NVFS.git_branch).
 set -uo pipefail
 
 root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
@@ -28,7 +27,10 @@ probe=$(cat <<'LUA'
 vim.o.columns, vim.o.lines = 200, 50
 local out = {}
 local function add(s) out[#out + 1] = s end
-local v013 = vim.fn.has 'nvim-0.13' == 1
+add('no_compat=' .. tostring(NVCompat == nil and vim.fn.has 'nvim-0.13' == 1))
+add('vim_log=' .. tostring(type(vim.log.new) == 'function'))
+local in_repo, branch = NVFS.git_branch(vim.fn.getcwd())
+add('git_branch=' .. tostring(in_repo and type(branch) == 'string' and branch ~= ''))
 
 -- vim.async: a sync callback, a later one, and awaiting another task.
 local t = vim.async.run(function()
@@ -91,26 +93,21 @@ add('watch=' .. tostring(vim.wait(3000, function()
   return false
 end)))
 
--- 0.13 only: pinned slot windows survive :only; file watchers reload.
-if v013 then
-  vim.cmd 'edit a.txt'
-  vim.wait(500, function() return NVSlots.is_applied() end)
-  if not NVSlots.is_applied() then NVSlots.open() end
-  vim.api.nvim_set_current_win(NVSlots.content_win())
-  -- The same windows, not ones repair rebuilt after :only closed them.
-  local left, bottom = NVSlots.win 'left', NVSlots.win 'bottom'
-  pcall(vim.cmd, 'only')
-  vim.wait(200)
-  add('pinned=' .. tostring(left ~= nil and NVSlots.win 'left' == left and NVSlots.win 'bottom' == bottom))
-  local changed
-  vim.api.nvim_create_autocmd('FileChangedShellPost', { once = true, callback = function() changed = true end })
-  local f = io.open('a.txt', 'w'); f:write('outside\n'); f:close()
-  vim.wait(2000, function() return vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == 'outside' end)
-  add('watch=' .. vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] .. ' FileChangedShellPost=' .. tostring(changed))
-else
-  add 'pinned=true'
-  add 'watch=outside FileChangedShellPost=true'
-end
+-- Native 0.13: pinned slot windows survive :only; file watchers reload.
+vim.cmd 'edit a.txt'
+vim.wait(500, function() return NVSlots.is_applied() end)
+if not NVSlots.is_applied() then NVSlots.open() end
+vim.api.nvim_set_current_win(NVSlots.content_win())
+-- The same windows, not ones repair rebuilt after :only closed them.
+local left, bottom = NVSlots.win 'left', NVSlots.win 'bottom'
+pcall(vim.cmd, 'only')
+vim.wait(200)
+add('pinned=' .. tostring(left ~= nil and NVSlots.win 'left' == left and NVSlots.win 'bottom' == bottom))
+local changed
+vim.api.nvim_create_autocmd('FileChangedShellPost', { once = true, callback = function() changed = true end })
+local f = io.open('a.txt', 'w'); f:write('outside\n'); f:close()
+vim.wait(2000, function() return vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == 'outside' end)
+add('watch=' .. vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] .. ' FileChangedShellPost=' .. tostring(changed))
 
 -- External deletion: clean focused buffer closes and falls back to MRU buffer without E211;
 -- modified buffer deleted on disk stays open and warns.
@@ -232,6 +229,9 @@ printf '%s\n' "$got"
 
 fail=0
 check() { grep -Fqx -- "$1" <<<"$got" || { printf 'FAIL: missing %s\n' "$1"; fail=1; }; }
+check 'no_compat=true'
+check 'vim_log=true'
+check 'git_branch=true'
 check 'async=1,nil,child'
 check 'ev.win=true'
 check 'resize=40'

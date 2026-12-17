@@ -123,7 +123,7 @@ add('compare temp=' .. tostring(NVCompare.active() and NVTabs.is_temporary()))
 NVCompare.close() wait(300)
 
 -- Default sizes restore after a manual resize.
-vim.api.nvim_win_set_width(NVSlots.win 'left', 50) wait()
+vim.api.nvim_win_resize(NVSlots.win 'left', 50, -1) wait()
 pcall(NVSlots.reset_sizes or function() vim.cmd 'NVLayout reset' end) wait(300)
 add('reset=' .. tostring(sizes() == before))
 

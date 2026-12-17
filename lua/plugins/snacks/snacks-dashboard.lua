@@ -102,12 +102,11 @@ return {
           }
           -- The branch chip only appears inside a repository; a detached HEAD
           -- has no branch name.
-          local git = vim.system({ 'git', 'branch', '--show-current' }, { text = true }):wait()
-          if git.code == 0 then
-            local branch = vim.trim(git.stdout or '')
+          local in_repo, branch = NVFS.git_branch(vim.fn.getcwd(-1, 0))
+          if in_repo then
             vim.list_extend(text, {
-              { '  ' .. (branch ~= '' and branch or 'no branch') .. ' ', hl = 'special' },
-              { '   ',                                                   hl = 'footer' },
+              { '  ' .. (branch and branch ~= '' and branch or 'no branch') .. ' ', hl = 'special' },
+              { '   ',                                                             hl = 'footer' },
             })
           end
           text[#text + 1] = { ' ' .. profile .. ' ', hl = 'special' }

@@ -1,4 +1,4 @@
--- ui2: enable native 0.12 extui with conservative patches.
+-- ui2: enable native 0.13 ui2 with conservative patches.
 -- msg target default cmd; specific kinds routed; skip some noise; pin msg location + rounded borders.
 
 local message_filters = {
@@ -54,7 +54,7 @@ end
 local function setup()
   local ui2 = require 'vim._core.ui2'
   -- Messages stay 4 s; the expanded cmdline takes at most half the screen.
-  NVCompat.messagesopt { 'timeout:4000', 'maxheight:50' }
+  vim.opt.messagesopt:append { 'timeout:4000', 'maxheight:50' }
   ui2.enable {
     msg = {
       -- With 'cmdheight' 0 the cmd target draws over the statusline; plain

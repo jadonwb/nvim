@@ -207,14 +207,13 @@ end
 
 --- <leader>ao{motion}: the lines a motion covers (dot-repeatable).
 function M.operator()
-  _G.__nv_prompt_operator = function()
+  vim.o.operatorfunc = function()
     local a, b = vim.fn.line "'[", vim.fn.line "']"
     local ref = M.reference(vim.api.nvim_get_current_buf(), math.min(a, b), math.max(a, b))
     if ref then
       M.add(ref)
     end
   end
-  vim.o.operatorfunc = 'v:lua.__nv_prompt_operator'
   return 'g@'
 end
 
@@ -282,12 +281,7 @@ end
 
 --- UTF-16 offset of byte position `byte` (0-based) in `text`.
 local function u16(text, byte)
-  local ok, n = pcall(vim.str_utfindex, text, 'utf-16', byte, false)
-  if ok and type(n) == 'number' then
-    return n
-  end
-  local _, n16 = vim.str_utfindex(text, byte) -- Neovim < 0.11
-  return n16
+  return vim.str_utfindex(text, 'utf-16', byte, false)
 end
 
 --- The prompt API input for `text`: { text, files?, skills? }, or for a

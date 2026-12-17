@@ -19,7 +19,7 @@ export XDG_STATE_HOME="$tmp/state"
 mkdir -p "$XDG_STATE_HOME/nvim"
 printf '{"%s":{"closed":{},"shown":{"right_mid":true},"providers":{}}}' "$PWD" >"$XDG_STATE_HOME/nvim/nv-layout.json"
 printf 'one\n' >"$tmp/a.txt"
-nvim --headless --listen "$sock" --cmd 'set columns=200 lines=50' "$tmp/a.txt" >/dev/null 2>&1 &
+nvim --headless --listen "$sock" --cmd 'set columns=200 lines=50' "$tmp/a.txt" </dev/null >/dev/null 2>&1 &
 pid=$!
 # A headless nvim can ignore SIGTERM; never leave one behind.
 cleanup() {

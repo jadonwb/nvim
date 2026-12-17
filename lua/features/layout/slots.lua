@@ -250,7 +250,7 @@ local function register(name, win)
   vim.w[win].nv_slot = name
   -- `:only`, `<C-w>o` and plugins that clear the tab leave panels standing;
   -- this module closes them by targeting the window.
-  NVCompat.pin(win)
+  vim.wo[win].winpinned = true
   decorate(win)
   tab_state().slots[name] = {
     win = win,

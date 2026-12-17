@@ -67,20 +67,11 @@ end
 
 --- Byte column of an LSP position (UTF-16 character).
 local function byte_col(line, character)
-  local ok, col = pcall(vim.str_byteindex, line, 'utf-16', character, false)
-  if ok and type(col) == 'number' then
-    return col
-  end
-  return vim.str_byteindex(line, character, true)
+  return vim.str_byteindex(line, 'utf-16', character, false)
 end
 
 local function utf16_col(line, byte)
-  local ok, n = pcall(vim.str_utfindex, line, 'utf-16', byte, false)
-  if ok and type(n) == 'number' then
-    return n
-  end
-  local _, n16 = vim.str_utfindex(line, byte)
-  return n16
+  return vim.str_utfindex(line, 'utf-16', byte, false)
 end
 
 --- The token under (or just before) a position: { kind, s, e (bytes) }.
