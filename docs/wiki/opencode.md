@@ -36,10 +36,13 @@ and without the header). Every consumer filters by session id
 The **target** is the session attached to the current directory
 (`features/opencode/attach.lua`, `<leader>as`); the prompt panel sends to it.
 
-- **Internal**: created by Neovim and tagged `metadata.origin = "nvim"`. Their
-  conversation shows here, in the transcript.
+- **Internal**: created by Neovim with `agent = "nvim"` (`agents/nvim.md`) and
+  tagged `metadata.origin = "nvim"`. Their conversation shows here, in the
+  transcript, and they are authorized for Neovim RPC control by default.
 - **External**: any other session, such as one started in the TUI. The prompt
-  panel can send to it; its conversation shows where it lives.
+  panel and snippet/context keys (`<leader>ai`, `<leader>aI`, `<leader>ad`,
+  `<leader>ao`) send to it as usual, while RPC control is off by default and
+  opt-in via `:NVAgent control on` or `<leader>at`.
 
 Without a target, the first prompt creates an internal session and attaches it.
 `<leader>an` starts a new one, and `<leader>ax` interrupts the target's turn.
@@ -180,38 +183,53 @@ editor publishes its socket:
 ${XDG_RUNTIME_DIR}/nvim-bridge/<pid>.json
 { "server": "/run/user/1000/nvim.123.0", "cwd": "/home/me/project",
   "pid": 123, "profile": "workspace", "updated": 1794442321,
-  "sessions": ["ses_…"] }
+  "sessions": ["ses_…"], "control_sessions": ["ses_…"], "control_opt_in": [] }
 ```
 
 - **Writing it:** `features/bridge/registry.lua` writes the entry and refreshes
   it on directory, buffer and focus changes. `VimLeavePre` removes it, and dead
   entries are pruned.
-- **Editor-initiated:** `sessions` lists the OpenCode sessions this editor
-  connected to: its prompt target, and sessions whose transcript it shows
-  (`NVOpenCodeSessions.bound()`). Changing the target or detaching removes the
-  old session from the list, unless its transcript is open.
-- **Only those sessions have the tool.** The plugin
-  (`dot_config/opencode/plugins/nvim-bridge.ts`) registers a session `context`
-  hook. Before every model request, it removes `nvim_control` from the tool list
-  unless a live editor lists that session. The tool is a direct tool
-  (`codemode: false`), because the hook sees only direct tools, not Code Mode's
-  catalog.
-- **Exactly that editor:** a call drives the editor bound to its session (the
-  most recently active one if several are bound). Nothing is guessed from the
-  working directory; with no bound editor, the call is refused.
+- **Separation of control:** `sessions` lists every tracked session (including
+  external TUI sessions for context sending). `control_sessions` lists only
+  sessions authorized for Neovim RPC control (internal sessions by default,
+  plus external sessions explicitly opted in via `:NVAgent control on` /
+  `<leader>at`).
+- **Dedicated internal agent:** the plugin
+  (`dot_config/opencode/plugins/nvim-bridge.ts`) checks `event.agent` and
+  `control_sessions` in its `context` hook. Only the `nvim` agent on a
+  control-authorized session (or an explicitly opted-in external session) sees
+  `nvim_control`.
+- **Audit trail & observability:** every inbound call flows through
+  `NVBridge.call` / `NVBridge.call_json`, which logs `{ action, args, ok, err,
+  duration_ms }` to `NVLog.get('nv-bridge')`, records the call in an in-memory
+  ring buffer (`NVBridge.history()`), emits `User NVBridgeAction`, and returns
+  structured `{ ok, error, data }`. Inspect live state with `:NVAgent status`,
+  `:NVAgent bridge`, and `:NVLog [status|level|open|clear]`.
 
-Verified live: a session the dev editor connected to answered that it had
-`nvim_control` and opened a file in that editor. A session created outside
-Neovim answered that it had no such tool.
+| Action              | Effect (editor function)                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------- |
+| `open`              | open a file at a line (`NVBridge.open_file`)                                                  |
+| `transcript`        | show the target's transcript (`NVBridge.open`)                                                |
+| `slot`              | point a slot at a provider (`NVSlots.set_provider`)                                           |
+| `layout` / `status` | layout state as JSON (`NVSlots.state` / `NVSlots.status`)                                     |
+| `append`            | a note in the transcript, or a toast for an external target (`NVBridge.append`)               |
+| `show`              | read-only text in the editing area (`NVBridge.show_text`)                                     |
+| `context`           | active file, cursor, listed buffers, and current-buffer diagnostics                           |
+| `diagnostics`       | diagnostics for a file (`path`) or the whole workspace                                        |
 
-| Action              | Effect (editor function)                                                        |
-| ------------------- | ------------------------------------------------------------------------------- |
-| `open`              | open a file at a line (`NVBridge.open_file`)                                    |
-| `transcript`        | show the target's transcript (`NVBridge.open`)                                  |
-| `slot`              | point a slot at a provider                                                      |
-| `layout` / `status` | layout state as JSON                                                            |
-| `append`            | a note in the transcript, or a toast for an external target (`NVBridge.append`) |
-| `show`              | read-only text in the editing area (`NVBridge.show_text`)                       |
+## Fast in-editor workflows (`NVQuick`)
+
+`features/opencode/quick.lua` provides ephemeral actions that run on throwaway
+sessions (`metadata.origin = "nvim-quick"`, `agent = "nvim"`, fast model
+`opencode-go/deepseek-v4.1-flash-fast`, deleted on exit) without touching the
+attached target session or transcript panel:
+
+| Key          | Command                     | Action                                                                      |
+| ------------ | --------------------------- | --------------------------------------------------------------------------- |
+| `<leader>af` | `:NVQuick locate [query]`   | Locate matching `file:line` and jump directly (or pick when multiple match) |
+| `<leader>ae` | `:NVQuick explain`          | Stream explanation of enclosing Treesitter definition / selection in float  |
+| `<leader>ar` | `:NVQuick fill [prompt]`    | Generate replacement for definition / selection in a diff preview tab       |
+| `<leader>at` | `:NVAgent control [on/off]` | Toggle Neovim RPC control authorization for the attached target session     |
 
 All of it goes through `nvim --server … --remote-expr` against the editor API
 ([editor API](editor-api.md)).

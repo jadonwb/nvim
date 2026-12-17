@@ -168,7 +168,11 @@ end
 --- Callback receives { id, title } or an error message.
 function fn.session_create(cwd, callback)
   local S = require 'features.opencode.sessions'
-  require('features.opencode.client').create_session(cwd, { metadata = { origin = S.ORIGIN } }, function(err, info)
+  local A = require 'features.opencode.agent'
+  require('features.opencode.client').create_session(cwd, {
+    agent = A.DEFAULT_AGENT,
+    metadata = { origin = S.ORIGIN },
+  }, function(err, info)
     if err or type(info) ~= 'table' or not info.id then
       return callback(nil, 'opencode session create: ' .. tostring(err or 'no session id'))
     end

@@ -10,7 +10,7 @@ lands:
 
 1. **Phase 1 — Cleanup, Hardening & Split/UI Consistency** _(completed)_
 2. **Phase 2 — Unified File Navigation/Editing & Preview** _(completed)_
-3. **Phase 3 — OpenCode Internal vs. External Separation**
+3. **Phase 3 — OpenCode Internal vs. External Separation** _(completed)_
 4. **Phase 4 — Data Science / R / Jupyter / Plotting**
 
 ---
@@ -80,7 +80,7 @@ renderer.
 
 ---
 
-## Phase 3 — OpenCode Internal vs. External Separation
+## Phase 3 — OpenCode Internal vs. External Separation _(completed)_
 
 **Goal:** Further separate internal Neovim-driven OpenCode sessions from
 external long-running agentic sessions, give the internal Neovim agent dedicated
@@ -92,7 +92,7 @@ sessions with `metadata.origin = "nvim"`).
 
 ### Observability, Logging & Neovim 0.13 `vim.log` Foundation
 
-Completed prep (`511890c`, `2ff1c33`):
+Completed prep (`511890c`, `2ff1c33`) and Phase 3 implementation:
 
 - [x] Pruned dead/over-abstracted modules (`opencode/rpc.lua`,
       `core/clipboard.lua`, leftover Snacks notifier styles) and decoupled LSP
@@ -104,68 +104,82 @@ Completed prep (`511890c`, `2ff1c33`):
       mirrored `rpc_error` into `NVNotify`, and suppressed routine interactive
       Vim popups (`E21`, `E353`, `E384`/`E385`, `E486`, `E490`, `E553`, search
       wrap).
-
-Remaining before/alongside Phase 3:
-
-- [ ] **Neovim 0.13 `vim.log` + 0.12 compat polyfill:**
-  - Add a 0.12 `vim.log` polyfill in
-    [`lua/core/compat.lua`](../lua/core/compat.lua) (`vim.log.new`,
-    `set_level`, `get_level`, file-backed under `stdpath('log')/<name>.log`) so
-    the config calls 0.13's API directly now and drops the polyfill when 0.12
-    support is removed.
-  - Add a small `NVLog` registry (`lua/core/log.lua`) owning scoped loggers
-    (`nv-config`, `nv-opencode`, `nv-bridge`, `nv-layout`), separating
-    file-backed diagnostic logs from user-facing `NVNotify` toasts.
-  - Add `:NVLog [level|open|status|clear]` to inspect log paths/levels, open
-    log files in a buffer, and raise verbosity at runtime without flooding the
-    UI.
-- [ ] **Phase 3 observability hooks & inspection commands:**
-  - [`lua/features/bridge/init.lua`](../lua/features/bridge/init.lua): wrap
-    inbound `NVBridge.*` entry points with an audit dispatcher logging
-    `{ action, args, ok, err, duration_ms }` to `nv-bridge`, keeping a small
-    in-memory ring buffer of recent agent actions, emitting
-    `User NVBridgeAction`, and returning structured `{ ok, error, data }`
-    results for richer agent control tools.
+- [x] **Neovim 0.13 native `vim.log` + `NVLog` registry:**
+  - Upgraded to Neovim 0.13.0 and dropped `lua/core/compat.lua` (`NVCompat`),
+    calling native 0.13 `vim.log` directly.
+  - Added `NVLog` registry ([`lua/core/log.lua`](../lua/core/log.lua)) owning
+    scoped file-backed loggers (`nv-config`, `nv-opencode`, `nv-bridge`,
+    `nv-layout`) under `stdpath('log')/<name>.log`, separate from user-facing
+    `NVNotify` toasts.
+  - Added `:NVLog [status|level <lvl> [scope]|open [scope]|clear [scope]]`.
+- [x] **Phase 3 observability hooks & inspection commands:**
+  - [`lua/features/bridge/init.lua`](../lua/features/bridge/init.lua): wrapped
+    inbound `NVBridge.*` entry points and added structured
+    `NVBridge.call` / `NVBridge.call_json` (plus `context` and `diagnostics`
+    actions) behind an audit dispatcher logging
+    `{ action, args, ok, err, duration_ms }` to `nv-bridge`, maintaining an
+    in-memory ring buffer (`NVBridge.history()`), and emitting
+    `User NVBridgeAction`.
   - [`lua/features/bridge/registry.lua`](../lua/features/bridge/registry.lua):
-    log bound-session list changes at `DEBUG` and write/prune failures at
-    `WARN` (instead of silent `pcall`).
+    logs bound-session and control-session changes at `DEBUG` and write/prune
+    failures at `WARN`.
   - [`lua/features/opencode/client.lua`](../lua/features/opencode/client.lua):
-    log discovery attempts, HTTP method/path/status/latency (never
+    logs discovery attempts, HTTP method/path/latency/errors (never
     credentials), SSE state transitions, heartbeat timeouts, reconnect backoff,
     and malformed SSE JSON frames.
   - [`lua/features/opencode/sessions.lua`](../lua/features/opencode/sessions.lua)
-    & [`requests.lua`](../lua/features/opencode/requests.lua): log
-    track/untrack, busy/idle transitions, pending catch-up, and (at `TRACE`)
-    handled vs. ignored events.
+    & [`requests.lua`](../lua/features/opencode/requests.lua): logs
+    track/untrack, busy/idle transitions, pending catch-up, control toggles, and
+    handled vs. ignored events at `TRACE`.
   - [`lua/core/close.lua`](../lua/core/close.lua) &
-    [`lua/features/layout/slots.lua`](../lua/features/layout/slots.lua): log
+    [`lua/features/layout/slots.lua`](../lua/features/layout/slots.lua): logs
     failed close handlers at `WARN`, winning close handler at `DEBUG`, and
     `NVSlots.repair()` / `enforce()` / `check_room()` at `DEBUG`/`TRACE`.
-  - Extend `:NVAgent` with `status` and `bridge` subcommands dumping server
-    state, bound sessions, registry JSON, and recent inbound `NVBridge` calls
-    via `NVMessages.pager`.
+  - Extended `:NVAgent` with `status`, `bridge`, and `control [on|off|toggle]`
+    subcommands dumping server state, bound sessions, registry JSON, and recent
+    inbound `NVBridge` calls via `NVMessages.pager`.
 
 ### Agent & Config Separation (Neovim + chezmoi OpenCode config)
 
-- [ ] Define a dedicated custom **internal Neovim agent** in the chezmoi
-      OpenCode config:
-  - Exclusively granted access to the Neovim RPC control tools (`nvim` tool).
-  - System prompt tuned for fast, editor-native tasks.
-- [ ] Decouple **external / heavy agentic sessions** from Neovim control tools
-      (or make control opt-in), while preserving the existing snippet/context
-      sending workflow (`@path:a-b`, `<leader>ai`, `<leader>aI`, `<leader>ad`).
+- [x] Defined dedicated custom **internal Neovim agent** (`nvim`) in chezmoi
+      OpenCode config (`~/.config/opencode/agents/nvim.md`):
+  - Internal Neovim sessions default to `agent = "nvim"` (`NVAgent.DEFAULT_AGENT`).
+  - System prompt tuned for fast, editor-native tasks using `nvim_control`.
+- [x] Decoupled **external / heavy agentic sessions** from Neovim control tools
+      while preserving snippet/context sending (`@path:a-b`, `<leader>ai`,
+      `<leader>aI`, `<leader>ad`):
+  - `registry.lua` publishes `sessions`, `control_sessions`, and `control_opt_in`.
+  - `plugins/nvim-bridge.ts` gates `nvim_control` strictly to the `nvim` agent
+    on control-authorized sessions or explicitly opted-in external sessions
+    (`:NVAgent control on` / `<leader>at`).
 
 ### Fast In-Editor AI Workflows
 
-- [ ] Separate quick, ephemeral in-editor actions from the long-lived transcript
-      panel:
-  - _"Find the file that does X"_ (locate & jump).
-  - _"Explain this function"_ (ephemeral float/panel).
-  - _"Fill in this function body based on expected behavior and comments"_
-    (in-place edit / diff preview).
-- [ ] Evaluate OpenCode-powered inline autocomplete / next-edit suggestions:
-  - Benchmark latency of a dedicated fast model endpoint vs. routing through a
-    full OpenCode session before committing to an implementation.
+- [x] Separated quick, ephemeral in-editor actions
+      ([`lua/features/opencode/quick.lua`](../lua/features/opencode/quick.lua))
+      from the long-lived transcript panel (throwaway `origin = "nvim-quick"`
+      sessions deleted on exit):
+  - `<leader>af` / `:NVQuick locate [query]`: locate & jump to file/line
+    (direct jump on single match, picker on multiple).
+  - `<leader>ae` / `:NVQuick explain`: explain enclosing Treesitter function or
+    visual selection in a streaming ephemeral float (`NVClose` registered).
+  - `<leader>ar` / `:NVQuick fill [instruction]`: generate replacement code and
+    review in a side-by-side diff preview tab (`da` accept in-place, `dr`/`q`
+    reject).
+- [x] Benchmarked OpenCode session latency for inline autocomplete / next-edit
+      suggestions (2026-12-17 against local OpenCode v2.6.1):
+  - Session creation: `4–9 ms`.
+  - `opencode-go/deepseek-v4.1-flash-fast`: cold TTFT `2860 ms` (`2871 ms`
+    total), warm TTFT `419 ms` (`428 ms` total).
+  - `opencode-go/muse-ember-1.1`: cold TTFT `1303 ms` (`1314 ms` total), warm
+    TTFT `538 ms` (`556 ms` total).
+  - `opencode-go/claude-haiku-5-5`: cold TTFT `1011 ms` (`1025 ms` total), warm
+    TTFT `1059 ms` (`1079 ms` total).
+  - **Decision:** Full OpenCode agent sessions work well for on-demand quick
+    workflows (`1–3 s`), but are too slow for keystroke-level ghost-text
+    autocomplete (`>400 ms` warm TTFT, `>1000 ms` cold). Deferred inline
+    ghost-text autocomplete unless backed by a dedicated lightweight FIM
+    endpoint without agent/tool overhead.
 
 ---
 

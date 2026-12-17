@@ -55,19 +55,34 @@ function M.write()
   end
 
   local profile = require('config.profile').kind() or 'unknown'
-  -- The OpenCode sessions this editor connected to (its prompt target and
-  -- the transcripts it shows). The agent's `nvim` tool exists only in those
-  -- sessions and drives only this editor from them (nvim-bridge.ts).
+  -- `sessions` lists every session this editor tracks (including external
+  -- sessions for snippet/context sending). `control_sessions` lists only those
+  -- authorized for Neovim RPC control (`nvim` internal sessions + opt-ins).
   local sessions = {}
-  if NVOpenCodeSessions and NVOpenCodeSessions.bound then
-    sessions = NVOpenCodeSessions.bound()
+  local control_sessions = {}
+  local control_opt_in = {}
+  if NVOpenCodeSessions then
+    if NVOpenCodeSessions.bound then
+      sessions = NVOpenCodeSessions.bound()
+    end
+    if NVOpenCodeSessions.control_bound then
+      control_sessions = NVOpenCodeSessions.control_bound()
+    end
+    if NVOpenCodeSessions.control_opt_in_ids then
+      control_opt_in = NVOpenCodeSessions.control_opt_in_ids()
+    end
   end
-  local sessions_key = table.concat(sessions, ',')
+  local sessions_key = table.concat(sessions, ',') .. '|' .. table.concat(control_sessions, ',') .. '|' .. table.concat(control_opt_in, ',')
   if sessions_key ~= last_sessions_key then
     last_sessions_key = sessions_key
     local l = log()
     if l then
-      l.debug('registry bound sessions updated', { sessions = sessions, cwd = vim.fn.getcwd() })
+      l.debug('registry bound sessions updated', {
+        sessions = sessions,
+        control_sessions = control_sessions,
+        control_opt_in = control_opt_in,
+        cwd = vim.fn.getcwd(),
+      })
     end
   end
   local data = {
@@ -77,6 +92,8 @@ function M.write()
     profile = profile,
     updated = os.time(),
     sessions = #sessions > 0 and sessions or vim.empty_dict(),
+    control_sessions = #control_sessions > 0 and control_sessions or vim.empty_dict(),
+    control_opt_in = #control_opt_in > 0 and control_opt_in or vim.empty_dict(),
   }
 
   local ok, err = pcall(function()

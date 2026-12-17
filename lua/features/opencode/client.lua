@@ -507,6 +507,10 @@ function M.create_session(directory, opts, cb)
   M.request('POST', '/api/session', body, cb)
 end
 
+function M.delete_session(id, cb)
+  M.request('DELETE', '/api/session/' .. id, nil, cb)
+end
+
 --- Send a prompt. `input` is `{ text, files?, skills?, agents?, delivery? }`.
 --- Returns at once with the queued item; the answer arrives as events.
 function M.prompt(id, input, cb)

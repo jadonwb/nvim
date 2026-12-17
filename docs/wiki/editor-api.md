@@ -35,13 +35,18 @@ nvim --server "$NVIM" --remote-expr 'v:lua.NVSlots.toggle_slot("bottom")'
 | `NVSlots.set_buffer(slot, buf)`                                           | show an arbitrary buffer in a slot                                                 |
 | `NVSlots.win(name)`                                                       | window id, for `nvim_win_call`                                                     |
 | `:NVLayout status` / `slot <name> [open\|close\|toggle]` / `swap <a> <b>` | the same from Ex or vimscript                                                      |
+| `NVBridge.call(action, params)`                                           | audited structured call returning `{ ok, error, data }` (`open`, `context`, `diagnostics`, …) |
+| `NVBridge.call_json(action, json)`                                        | JSON wrapper over `NVBridge.call` for `--remote-expr`                              |
+| `NVBridge.history(limit?)`                                                | recent audited bridge actions (in-memory ring buffer)                              |
 | `NVBridge.open()`                                                         | show the target session's transcript in the editing area                           |
 | `NVBridge.submit(text, opts?)`                                            | send a prompt to the target session (`opts.delivery = 'steer'` interjects)         |
 | `NVBridge.append(text)`                                                   | a note in the transcript (a toast for an external target)                          |
 | `NVBridge.open_file(path, line)`                                          | show a file in the editing area, optionally at a line                              |
 | `NVBridge.show_text(title, text)`                                         | show read-only text in the editing area                                            |
-| `NVOpenCodeSessions`                                                      | followed sessions: `info`, `busy`, `waiting(id)`, `target_id()`, `is_internal(id)` |
-| `:NVAgent [text]`                                                         | open the transcript, or send `text`; `new`, `stop`, `reconnect`                    |
+| `NVOpenCodeSessions`                                                      | followed sessions: `info`, `busy`, `waiting(id)`, `target_id()`, `is_internal(id)`, `control_enabled(id)` |
+| `NVLog` / `:NVLog [status\|level\|open\|clear]`                           | scoped file-backed diagnostic loggers (`nv-config`, `nv-opencode`, `nv-bridge`, `nv-layout`) |
+| `NVQuick` / `:NVQuick <locate\|explain\|fill\|cancel>`                    | fast ephemeral in-editor AI workflows                                              |
+| `:NVAgent [text]`                                                         | open the transcript, or send `text`; `new`, `stop`, `reconnect`, `status`, `bridge`, `control` |
 
 Slot names: `left`, `right_top`, `right_mid`, `right_bottom`, `bottom`. Built-in
 providers: `terminal`, `quickfix`, `problems`, `explorer`, `preview`, `changes`,

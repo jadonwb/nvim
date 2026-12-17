@@ -433,8 +433,9 @@ function NVBridge.status_report()
       local perms, forms = S.waiting(id)
       local waiting = (perms + forms > 0) and (' waiting=' .. perms .. 'p/' .. forms .. 'f') or ''
       local agent_name = info.agent and (' agent=' .. tostring(info.agent)) or ''
+      local control = ' control=' .. (S.control_enabled(id) and 'on' or 'off')
       local mark = (id == target) and '* ' or '  '
-      lines[#lines + 1] = ('%s%s [%s, %s%s%s] %s'):format(mark, id, kind, state, agent_name, waiting, info.title or '(untitled)')
+      lines[#lines + 1] = ('%s%s [%s, %s%s%s%s] %s'):format(mark, id, kind, state, control, agent_name, waiting, info.title or '(untitled)')
     end
   end
   if NVLog then
@@ -480,8 +481,32 @@ function NVBridge.setup()
   require('features.opencode.transcript').setup()
   require('features.opencode.requests').setup()
 
+  --- Toggle or set Neovim RPC control authorization for the target session.
+  local function toggle_control(mode)
+    local S = require 'features.opencode.sessions'
+    local id = S.target_id()
+    if not id then
+      NVMessages.info 'No OpenCode session attached'
+      return
+    end
+    local next_state
+    if mode == 'on' then
+      next_state = true
+    elseif mode == 'off' then
+      next_state = false
+    else
+      next_state = not S.control_enabled(id)
+    end
+    S.set_control(id, next_state)
+    require('features.bridge.registry').write()
+    NVMessages.info(('Editor RPC control %s for %s'):format(next_state and 'enabled' or 'disabled', id:sub(1, 12)), { title = 'OpenCode' })
+  end
+
+  NVBridge.toggle_control = toggle_control
+
   vim.api.nvim_create_user_command('NVAgent', function(args)
     local arg = vim.trim(args.args)
+    local parts = vim.split(arg, '%s+', { trimempty = true })
     if arg == '' then
       NVBridge.open()
     elseif arg == 'stop' then
@@ -494,18 +519,28 @@ function NVBridge.setup()
       NVMessages.pager { { 'NVAgent status\n', 'Title' }, { NVBridge.status_report() } }
     elseif arg == 'bridge' then
       NVMessages.pager { { 'NVAgent bridge\n', 'Title' }, { NVBridge.bridge_report() } }
+    elseif parts[1] == 'control' then
+      toggle_control(parts[2] or 'toggle')
     else
       agent().send(arg)
     end
   end, {
     nargs = '*',
-    desc = 'Open the agent transcript, prompt it, inspect status/bridge, stop it, start a new session, or reconnect',
-    complete = function()
-      return { 'new', 'stop', 'reconnect', 'status', 'bridge' }
+    desc = 'Open the agent transcript, prompt it, inspect status/bridge, toggle RPC control, stop, new, or reconnect',
+    complete = function(_, line)
+      local parts = vim.split(line, '%s+', { trimempty = false })
+      if #parts <= 2 then
+        return { 'new', 'stop', 'reconnect', 'status', 'bridge', 'control' }
+      end
+      if parts[2] == 'control' and #parts == 3 then
+        return { 'toggle', 'on', 'off' }
+      end
+      return {}
     end,
   })
 
   K.map { NVKeymaps.agent, 'Agent transcript', NVBridge.toggle, mode = 'n' }
+  K.map { '<leader>at', 'Toggle OpenCode editor RPC control', function() toggle_control 'toggle' end, mode = 'n' }
 end
 
 return NVBridge

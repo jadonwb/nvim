@@ -53,7 +53,9 @@ end
 for _, cmd in ipairs {
   { ':NVLayout', 'open / close / slot <name> / provider <slot> <name> / swap <a> <b> / status' },
   { ':NVBottom', 'prompt / terminal / quickfix, or cycle' },
-  { ':NVAgent', 'open the transcript, or send a prompt; `new`, `stop`, `reconnect`' },
+  { ':NVAgent', 'open transcript, send prompt, or `new`/`stop`/`reconnect`/`status`/`bridge`/`control`' },
+  { ':NVQuick', 'fast ephemeral in-editor AI: `locate`, `explain`, `fill`, `cancel`' },
+  { ':NVLog', 'scoped file-backed logs: `status`, `level <lvl> [scope]`, `open`, `clear`' },
   { ':NVExtras', 'language extras dashboard, or `<pack> [on|off]`' },
   { ':NVCheatsheet', 'this reference, drawn with volt' },
   { ':Lazy', 'plugin manager' },

@@ -10,6 +10,9 @@
 NVAgent = {}
 local M = NVAgent
 
+--- Dedicated primary agent for internal Neovim sessions (chezmoi: agents/nvim.md).
+M.DEFAULT_AGENT = 'nvim'
+
 local C = require 'features.opencode.client'
 local S = require 'features.opencode.sessions'
 
@@ -26,9 +29,13 @@ end
 function M.create(cb)
   local cwd = vim.fn.getcwd()
   -- Model / agent chosen before there was a session (features/opencode/pickers).
-  local opts = { metadata = { origin = S.ORIGIN } }
+  local opts = {
+    agent = M.DEFAULT_AGENT,
+    metadata = { origin = S.ORIGIN },
+  }
   if M.next then
-    opts.model, opts.agent = M.next.model, M.next.agent
+    opts.model = M.next.model
+    opts.agent = M.next.agent or opts.agent
     M.next = nil
   end
   C.create_session(cwd, opts, function(err, info)

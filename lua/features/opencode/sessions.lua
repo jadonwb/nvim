@@ -37,6 +37,12 @@ M.activity = {}
 ---@type table<string, boolean>
 local tracked = {}
 
+--- Explicit per-session override for Neovim RPC control (`nvim_control`).
+--- Internal sessions default to true; external sessions default to false
+--- unless explicitly opted in via `M.set_control(id, true)`.
+---@type table<string, boolean>
+M.control_opt_in = {}
+
 local function log()
   return NVLog and NVLog.get 'nv-opencode' or nil
 end
@@ -61,6 +67,35 @@ end
 function M.is_internal(id)
   local info = id and M.info[id]
   return type(info) == 'table' and type(info.metadata) == 'table' and info.metadata.origin == M.ORIGIN
+end
+
+--- Whether `id` is authorized to use Neovim RPC control tools.
+--- Internal sessions are authorized by default; external sessions require opt-in.
+---@param id string|nil
+---@return boolean
+function M.control_enabled(id)
+  if not id then
+    return false
+  end
+  if M.control_opt_in[id] ~= nil then
+    return M.control_opt_in[id] == true
+  end
+  return M.is_internal(id)
+end
+
+--- Opt a session in or out of Neovim RPC control (pass nil to reset to default).
+---@param id string
+---@param enabled boolean|nil
+function M.set_control(id, enabled)
+  if not id then
+    return
+  end
+  M.control_opt_in[id] = enabled
+  local l = log()
+  if l then
+    l.debug('session control changed', { id = id, enabled = M.control_enabled(id), override = enabled })
+  end
+  changed(id)
 end
 
 ---@return integer permissions, integer forms
@@ -152,6 +187,7 @@ function M.untrack(id)
     end
   end
   tracked[id] = nil
+  M.control_opt_in[id] = nil
   changed(id)
 end
 
@@ -160,6 +196,32 @@ end
 ---@return string[]
 function M.bound()
   local out = vim.tbl_keys(tracked)
+  table.sort(out)
+  return out
+end
+
+--- Tracked sessions authorized for Neovim RPC control (`nvim_control`).
+---@return string[]
+function M.control_bound()
+  local out = {}
+  for id in pairs(tracked) do
+    if M.control_enabled(id) then
+      out[#out + 1] = id
+    end
+  end
+  table.sort(out)
+  return out
+end
+
+--- Tracked sessions explicitly opted into Neovim RPC control (e.g. external sessions).
+---@return string[]
+function M.control_opt_in_ids()
+  local out = {}
+  for id in pairs(tracked) do
+    if M.control_opt_in[id] == true then
+      out[#out + 1] = id
+    end
+  end
   table.sort(out)
   return out
 end
