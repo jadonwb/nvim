@@ -3,6 +3,9 @@ NVNavigation = {}
 local fn = {}
 
 function NVNavigation.keymaps()
+  K.map { 'j', 'Down', "v:count == 0 ? 'gj' : 'j'", mode = { 'n', 'x' }, expr = true }
+  K.map { 'k', 'Up', "v:count == 0 ? 'gk' : 'k'", mode = { 'n', 'x' }, expr = true }
+
   K.map {
     NVKeymaps.scroll.up,
     'Scroll up',

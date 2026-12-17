@@ -140,6 +140,8 @@ is `Space`; the local leader is `\`.
 | `iN`          | Inside next textobject                                                                     | v    |
 | `il`          | Inside last textobject                                                                     | v    |
 | `in`          | Select child (inner) node                                                                  | v    |
+| `j`           | Down                                                                                       | n    |
+| `k`           | Up                                                                                         | n    |
 | `p`           | Don't replace clipboard content when pasting                                               | v    |
 | `s`           | Don't replace clipboard content when inserting                                             | v    |
 | `sF`          | Find left surrounding                                                                      | n    |
