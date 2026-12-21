@@ -37,12 +37,14 @@ The **target** is the session attached to the current directory
 (`features/opencode/attach.lua`, `<leader>as`); the prompt panel sends to it.
 
 - **Internal**: created by Neovim with `agent = "nvim"` (`agents/nvim.md`) and
-  tagged `metadata.origin = "nvim"`. Their conversation shows here, in the
-  transcript, and they are authorized for Neovim RPC control by default.
-- **External**: any other session, such as one started in the TUI. The prompt
-  panel and snippet/context keys (`<leader>ai`, `<leader>aI`, `<leader>ad`,
-  `<leader>ao`) send to it as usual, while RPC control is off by default and
-  opt-in via `:NVAgent control on` or `<leader>at`.
+  tagged `metadata.origin = "nvim"`. Prompted exclusively through the floating
+  prompt popup (`<leader>aa`) and preset menu (`<leader>ap`), shows its
+  transcript in Neovim (`<M-a>`), and has exclusive access to `nvim_control`.
+- **External**: any TUI session (`<leader>as` attaches it for status/waiting
+  indicators). Never shares the in-editor prompt float and never receives
+  `nvim_control`. Context keys (`<leader>ai`, `<leader>aI`, `<leader>ad`,
+  `<leader>ao`, `<leader>ak`, `<leader>ac`) append directly into the external
+  OpenCode TUI composer without submitting via the `nvim-bridge` RPC/TUI plugin.
 
 Without a target, the first prompt creates an internal session and attaches it.
 `<leader>an` starts a new one, and `<leader>ax` interrupts the target's turn.
@@ -61,18 +63,21 @@ sessions from events:
 When a followed session starts waiting, one toast appears. The session panel
 (`󰂞 waiting on you`) and the prompt strip keep an indicator until it's answered.
 
-## Prompt panel
+## Floating prompt (`NVPrompt`) & presets
+
+The internal Neovim agent prompt (`features/opencode/prompt.lua`) is a floating
+popup window (`<leader>aa`, separate from the bottom slot):
 
 | Key                | Action                                                     |
 | ------------------ | ---------------------------------------------------------- |
+| `<leader>aa`       | open / close floating prompt (visual: pre-fill `@file:a-b`)|
+| `<leader>ap`       | pick a preset prompt from `lua/config/opencode_prompts.lua`|
 | `<CR>`             | send (queued behind the current turn if the agent is busy) |
 | `<M-CR>`           | send now: steer the running turn                           |
 | `<S-CR>` / `<C-j>` | new line                                                   |
-| `<M-a>`            | transcript (and back)                                      |
-
-The strip shows the target, a `nvim` or `external` chip with its title, and its
-state (`working`, `waiting on you`, `offline`). It fits the window: the title
-shortens first, then hints drop, least used first.
+| `<M-p>`            | pick a preset prompt from inside the float                 |
+| `<M-a>`            | toggle internal transcript                                 |
+| `q` / `<Esc>`      | hide float (draft is preserved)                            |
 
 ## Transcript
 
@@ -183,22 +188,21 @@ editor publishes its socket:
 ${XDG_RUNTIME_DIR}/nvim-bridge/<pid>.json
 { "server": "/run/user/1000/nvim.123.0", "cwd": "/home/me/project",
   "pid": 123, "profile": "workspace", "updated": 1794442321,
-  "sessions": ["ses_…"], "control_sessions": ["ses_…"], "control_opt_in": [] }
+  "sessions": ["ses_…"], "control_sessions": ["ses_…"] }
 ```
 
 - **Writing it:** `features/bridge/registry.lua` writes the entry and refreshes
   it on directory, buffer and focus changes. `VimLeavePre` removes it, and dead
   entries are pruned.
-- **Separation of control:** `sessions` lists every tracked session (including
-  external TUI sessions for context sending). `control_sessions` lists only
-  sessions authorized for Neovim RPC control (internal sessions by default,
-  plus external sessions explicitly opted in via `:NVAgent control on` /
-  `<leader>at`).
+- **Strict control separation:** `control_sessions` lists ONLY internal Neovim
+  sessions. External TUI sessions never appear in `control_sessions` and never
+  receive `nvim_control`.
 - **Dedicated internal agent:** the plugin
-  (`dot_config/opencode/plugins/nvim-bridge.ts`) checks `event.agent` and
-  `control_sessions` in its `context` hook. Only the `nvim` agent on a
-  control-authorized session (or an explicitly opted-in external session) sees
-  `nvim_control`.
+  (`dot_config/opencode/plugins/nvim-bridge/index.ts`) checks `event.agent ===
+  "nvim"` and `control_sessions` in its `context` hook.
+- **Non-intrusive locate results:** calling `results` stores `{ title, items }`
+  and fires an `NVNotify` toast without moving the cursor; press `<leader>ar`
+  whenever ready to open the Snacks picker with file preview & jump.
 - **Audit trail & observability:** every inbound call flows through
   `NVBridge.call` / `NVBridge.call_json`, which logs `{ action, args, ok, err,
   duration_ms }` to `NVLog.get('nv-bridge')`, records the call in an in-memory
@@ -209,13 +213,14 @@ ${XDG_RUNTIME_DIR}/nvim-bridge/<pid>.json
 | Action              | Effect (editor function)                                                                      |
 | ------------------- | --------------------------------------------------------------------------------------------- |
 | `open`              | open a file at a line (`NVBridge.open_file`)                                                  |
-| `transcript`        | show the target's transcript (`NVBridge.open`)                                                |
+| `results`           | push file/line results + notify; `<leader>ar` opens them in a picker (`NVBridge.open_results`)|
+| `show`              | read-only text in the editing area (`NVBridge.show_text`)                                     |
+| `context`           | active file, cursor, selection, listed buffers, and current-buffer diagnostics                |
+| `diagnostics`       | diagnostics for a file (`path`) or the whole workspace                                        |
+| `transcript`        | show the internal agent's transcript (`NVBridge.open`)                                        |
+| `append`            | a note in the internal transcript (`NVBridge.append`)                                         |
 | `slot`              | point a slot at a provider (`NVSlots.set_provider`)                                           |
 | `layout` / `status` | layout state as JSON (`NVSlots.state` / `NVSlots.status`)                                     |
-| `append`            | a note in the transcript, or a toast for an external target (`NVBridge.append`)               |
-| `show`              | read-only text in the editing area (`NVBridge.show_text`)                                     |
-| `context`           | active file, cursor, listed buffers, and current-buffer diagnostics                           |
-| `diagnostics`       | diagnostics for a file (`path`) or the whole workspace                                        |
 
 All of it goes through `nvim --server … --remote-expr` against the editor API
 ([editor API](editor-api.md)).

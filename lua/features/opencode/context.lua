@@ -79,66 +79,52 @@ function M.diagnostics(buf, from, to, whole)
   return lines
 end
 
--- ── the draft ──────────────────────────────────────────────────────────────
+-- ── sending context (external TUI composer, or active internal float) ──────
 
---- The prompt buffer, shown in the bottom panel (without taking focus).
----@return integer|nil
-function M.prompt_buf()
-  local P = require 'features.layout.providers'
-  local buf = P.prompt_bufs and P.prompt_bufs.bottom
-  if NVSlots and NVSlots.is_applied() and NVSlots.provider_of 'bottom' ~= 'prompt' then
-    local back = vim.api.nvim_get_current_win()
-    pcall(NVBottom.set, 'prompt')
-    if vim.api.nvim_win_is_valid(back) then
-      vim.api.nvim_set_current_win(back)
-    end
-    buf = P.prompt_bufs and P.prompt_bufs.bottom
-  end
-  if not (buf and vim.api.nvim_buf_is_valid(buf)) and NVSlots and NVSlots.is_applied() then
-    local back = vim.api.nvim_get_current_win()
-    pcall(NVBottom.set, 'prompt')
-    if vim.api.nvim_win_is_valid(back) then
-      vim.api.nvim_set_current_win(back)
-    end
-    buf = P.prompt_bufs and P.prompt_bufs.bottom
-  end
-  return buf and vim.api.nvim_buf_is_valid(buf) and buf or nil
-end
-
---- Add to the end of the draft: a token joins the last line (space
---- separated), a block of lines goes on new lines.
+--- Append text/lines to the external OpenCode TUI composer without submitting
+--- (or into the floating internal prompt if currently editing it).
 ---@param what string|string[]
-function M.add(what)
-  local buf = M.prompt_buf()
-  if not buf then
-    NVMessages.warn 'The prompt panel is not available (layout off)'
-    return false
-  end
-  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  local last = lines[#lines] or ''
-  if type(what) == 'string' then
-    local sep = (last == '' or last:match '%s$') and '' or ' '
-    vim.api.nvim_buf_set_lines(buf, #lines - 1, #lines, false, { last .. sep .. what .. ' ' })
-  else
-    local at = #lines
-    if last == '' then
-      at = #lines - 1
+---@param opts? { mode?: 'append'|'replace_command' }
+function M.add(what, opts)
+  opts = opts or {}
+  local text = type(what) == 'table' and table.concat(what, '\n') or tostring(what)
+  local preview = type(what) == 'table' and (what[1] or '') or text
+
+  -- When triggered while inside the floating internal prompt, insert there.
+  if vim.bo.filetype == 'nvprompt' and NVPrompt and NVPrompt.set_draft then
+    if opts.mode == 'replace_command' then
+      local buf = NVPrompt.buf()
+      if buf then
+        local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+        lines[1] = text .. (lines[1] or ''):gsub('^/%S*%s*', '')
+        NVPrompt.set_draft(lines, { replace = true })
+        return true
+      end
     end
-    vim.api.nvim_buf_set_lines(buf, at, #lines, false, vim.list_extend(vim.deepcopy(what), { '' }))
+    NVPrompt.set_draft(what)
+    return true
   end
-  M.decorate(buf)
-  -- Follow the end of the draft in the panel.
-  local win = vim.fn.bufwinid(buf)
-  if win ~= -1 then
-    pcall(vim.api.nvim_win_set_cursor, win, { vim.api.nvim_buf_line_count(buf), #(vim.api.nvim_buf_get_lines(buf, -2, -1, false)[1] or '') })
-  end
-  local preview = type(what) == 'string' and what or what[1]
-  NVMessages.info('Added ' .. preview, { title = 'Prompt' })
+
+  -- Default: append straight into the external OpenCode TUI composer (no send).
+  local C = require 'features.opencode.client'
+  local S = NVOpenCodeSessions
+  local session_id = S and S.external_id and S.external_id() or nil
+  C.tui_append(text, {
+    mode = opts.mode or 'append',
+    sessionID = session_id,
+    cwd = vim.fn.getcwd(),
+  }, function(err)
+    if err then
+      NVMessages.warn('OpenCode TUI append failed: ' .. tostring(err))
+      return
+    end
+    NVMessages.info('Added to OpenCode TUI: ' .. preview, { title = 'OpenCode' })
+  end)
   return true
 end
 
 --- Line range of the visual selection (or the last one), ordered.
-local function visual_range()
+function M.visual_range()
   local mode = vim.fn.mode()
   local a, b
   if mode:match '[vV\22]' then
@@ -152,6 +138,8 @@ local function visual_range()
   end
   return a, b
 end
+
+local visual_range = M.visual_range
 
 --- The buffer references point at: the editing area's, even from a panel.
 local function source_buf()
@@ -405,12 +393,12 @@ end
 
 -- stylua: ignore
 function M.keymaps()
-  K.map { '<leader>ai', 'Prompt: add a reference to this line', function() M.add_lines(false) end, mode = 'n' }
-  K.map { '<leader>ai', 'Prompt: add a reference to these lines', function() M.add_lines(true) end, mode = 'x' }
-  K.map { '<leader>aI', 'Prompt: add a reference to this file', M.add_file, mode = 'n' }
-  K.map { '<leader>ad', 'Prompt: add diagnostics', function() M.add_diagnostics(false) end, mode = 'n' }
-  K.map { '<leader>ad', 'Prompt: add diagnostics', function() M.add_diagnostics(true) end, mode = 'x' }
-  vim.keymap.set('n', '<leader>ao', M.operator, { expr = true, desc = 'Prompt: add a reference to a motion' })
+  K.map { '<leader>ai', 'OpenCode TUI: add reference to this line', function() M.add_lines(false) end, mode = 'n' }
+  K.map { '<leader>ai', 'OpenCode TUI: add reference to these lines', function() M.add_lines(true) end, mode = 'x' }
+  K.map { '<leader>aI', 'OpenCode TUI: add reference to this file', M.add_file, mode = 'n' }
+  K.map { '<leader>ad', 'OpenCode TUI: add diagnostics', function() M.add_diagnostics(false) end, mode = 'n' }
+  K.map { '<leader>ad', 'OpenCode TUI: add diagnostics', function() M.add_diagnostics(true) end, mode = 'x' }
+  vim.keymap.set('n', '<leader>ao', M.operator, { expr = true, desc = 'OpenCode TUI: add reference to a motion' })
 end
 
 return M

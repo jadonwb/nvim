@@ -43,9 +43,8 @@ function NVQuickfix.toggle()
   if not NVQuickfix.is_shown() then
     return NVQuickfix.show()
   end
-  if layout() then
-    -- Back to the prompt rather than closing the panel.
-    NVBottom.set 'prompt'
+  if layout() and NVBottom then
+    NVBottom.hide()
   else
     vim.cmd 'cclose'
   end

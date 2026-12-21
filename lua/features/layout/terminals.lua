@@ -282,7 +282,7 @@ local function detach(buf)
       if NVTerminals.current.panel and NVTerminals.current.panel ~= buf then
         NVSlots.set_buffer('bottom', NVTerminals.current.panel)
       else
-        NVBottom.set 'prompt'
+        NVBottom.hide()
       end
     elseif vim.api.nvim_win_get_config(win).relative == '' then
       content_back(win)
@@ -390,7 +390,7 @@ on_exit = function(buf)
     if NVTerminals.current.panel then
       NVSlots.set_buffer('bottom', NVTerminals.current.panel)
     else
-      NVBottom.set 'prompt'
+      NVBottom.hide()
     end
   end
   NVBottom.refresh_winbar()

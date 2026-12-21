@@ -55,12 +55,11 @@ function M.write()
   end
 
   local profile = require('config.profile').kind() or 'unknown'
-  -- `sessions` lists every session this editor tracks (including external
-  -- sessions for snippet/context sending). `control_sessions` lists only those
-  -- authorized for Neovim RPC control (`nvim` internal sessions + opt-ins).
+  -- `sessions` lists every tracked session (internal + external).
+  -- `control_sessions` lists ONLY internal Neovim sessions authorized for
+  -- `nvim_control`; external TUI sessions never appear here.
   local sessions = {}
   local control_sessions = {}
-  local control_opt_in = {}
   if NVOpenCodeSessions then
     if NVOpenCodeSessions.bound then
       sessions = NVOpenCodeSessions.bound()
@@ -68,11 +67,8 @@ function M.write()
     if NVOpenCodeSessions.control_bound then
       control_sessions = NVOpenCodeSessions.control_bound()
     end
-    if NVOpenCodeSessions.control_opt_in_ids then
-      control_opt_in = NVOpenCodeSessions.control_opt_in_ids()
-    end
   end
-  local sessions_key = table.concat(sessions, ',') .. '|' .. table.concat(control_sessions, ',') .. '|' .. table.concat(control_opt_in, ',')
+  local sessions_key = table.concat(sessions, ',') .. '|' .. table.concat(control_sessions, ',')
   if sessions_key ~= last_sessions_key then
     last_sessions_key = sessions_key
     local l = log()
@@ -80,7 +76,6 @@ function M.write()
       l.debug('registry bound sessions updated', {
         sessions = sessions,
         control_sessions = control_sessions,
-        control_opt_in = control_opt_in,
         cwd = vim.fn.getcwd(),
       })
     end
@@ -93,7 +88,6 @@ function M.write()
     updated = os.time(),
     sessions = #sessions > 0 and sessions or vim.empty_dict(),
     control_sessions = #control_sessions > 0 and control_sessions or vim.empty_dict(),
-    control_opt_in = #control_opt_in > 0 and control_opt_in or vim.empty_dict(),
   }
 
   local ok, err = pcall(function()

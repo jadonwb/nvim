@@ -29,6 +29,10 @@ local HISTORY_MAX = 50
 ---@type NVBridgeActionRecord[]
 local history = {}
 
+--- Latest result list pushed by the internal Neovim agent (`results` action).
+---@type { title: string, items: { file: string, path: string, line: integer, col: integer, text: string }[], time: string }|nil
+NVBridge._results = nil
+
 local function log()
   return NVLog and NVLog.get 'nv-bridge' or nil
 end
@@ -171,7 +175,7 @@ local function append_impl(params)
     return false, 'text is required'
   end
   local S = require 'features.opencode.sessions'
-  local id = S.target_id()
+  local id = S.internal_id and S.internal_id() or S.target_id()
   if id and S.is_internal(id) then
     require('features.opencode.transcript').note(id, text)
     return true, nil, { target = 'transcript', session = id }
@@ -180,11 +184,112 @@ local function append_impl(params)
   return true, nil, { target = 'toast', session = id }
 end
 
+local function results_impl(params)
+  local raw = params.items
+  if type(raw) ~= 'table' or #raw == 0 then
+    return false, 'items must be a non-empty list'
+  end
+  local cwd = vim.fs.normalize(vim.fn.getcwd())
+  local title = (type(params.title) == 'string' and vim.trim(params.title) ~= '') and vim.trim(params.title) or 'Agent results'
+  local items = {}
+  for _, it in ipairs(raw) do
+    if type(it) == 'table' and type(it.path) == 'string' and it.path ~= '' then
+      local abs = it.path:sub(1, 1) == '/' and vim.fs.normalize(it.path) or vim.fs.normalize(vim.fs.joinpath(cwd, it.path))
+      local line = math.max(1, tonumber(it.line) or 1)
+      local col = math.max(1, tonumber(it.col) or 1)
+      local rel = NVFS.display_path(abs)
+      local desc = type(it.text) == 'string' and vim.trim(it.text) or ''
+      items[#items + 1] = {
+        file = abs,
+        path = rel,
+        line = line,
+        col = col,
+        pos = { line, col - 1 },
+        text = ('%s:%d%s'):format(rel, line, desc ~= '' and ('  ' .. desc) or ''),
+        label = desc,
+      }
+    end
+  end
+  if #items == 0 then
+    return false, 'no valid items with path'
+  end
+  NVBridge._results = {
+    title = title,
+    items = items,
+    time = os.date '%H:%M:%S',
+  }
+  NVMessages.info(('%s (%d %s) — <leader>ar to open'):format(title, #items, #items == 1 and 'result' or 'results'), {
+    title = 'Neovim Agent',
+  })
+  return true, nil, { title = title, count = #items }
+end
+
+--- Open the latest result list pushed by the internal Neovim agent in a picker.
+function NVBridge.open_results()
+  local res = NVBridge._results
+  if not (res and res.items and #res.items > 0) then
+    return NVMessages.info 'No agent results yet'
+  end
+  local ok, Snacks = pcall(require, 'snacks')
+  if ok and Snacks.picker and Snacks.picker.pick then
+    Snacks.picker.pick {
+      title = res.title,
+      items = res.items,
+      format = function(item)
+        local chunks = {
+          { item.path, 'SnacksPickerFile' },
+          { ':' .. item.line, 'SnacksPickerRow' },
+        }
+        if item.label and item.label ~= '' then
+          chunks[#chunks + 1] = { '  ' .. item.label, 'Comment' }
+        end
+        return chunks
+      end,
+      confirm = function(picker, item)
+        picker:close()
+        if item then
+          NVBridge.open_file(item.file, item.line)
+        end
+      end,
+    }
+    return
+  end
+  vim.ui.select(res.items, {
+    prompt = res.title,
+    format_item = function(item)
+      return item.text
+    end,
+  }, function(item)
+    if item then
+      NVBridge.open_file(item.file, item.line)
+    end
+  end)
+end
+
+local function active_selection(buf)
+  local mode = vim.fn.mode()
+  if not mode:match '[vV\22]' then
+    return nil
+  end
+  local a, b = vim.fn.line 'v', vim.fn.line '.'
+  if a > b then
+    a, b = b, a
+  end
+  local lines = vim.api.nvim_buf_get_lines(buf, a - 1, b, false)
+  local text = table.concat(lines, '\n')
+  if #text > 8000 then
+    text = text:sub(1, 8000) .. '\n... (truncated)'
+  end
+  return { start_line = a, end_line = b, text = text }
+end
+
 local function context_impl()
   local win = NVSlots and NVSlots.content_win and NVSlots.content_win() or vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) or vim.api.nvim_get_current_buf()
   local name = vim.api.nvim_buf_get_name(buf)
   local cursor = vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_cursor(win) or { 1, 0 }
+  local line_text = vim.api.nvim_buf_get_lines(buf, cursor[1] - 1, cursor[1], false)[1] or ''
+  local selection = active_selection(buf)
   local buffers = {}
   for _, info in ipairs(vim.fn.getbufinfo { buflisted = 1 }) do
     if info.name ~= '' and vim.bo[info.bufnr].buftype == '' then
@@ -212,6 +317,8 @@ local function context_impl()
     abs_file = name ~= '' and name or nil,
     line = cursor[1],
     col = cursor[2] + 1,
+    line_text = line_text,
+    selection = selection,
     filetype = vim.bo[buf].filetype,
     modified = vim.bo[buf].modified,
     buffers = buffers,
@@ -252,6 +359,7 @@ local ACTIONS = {
   end,
   open = open_file_impl,
   open_file = open_file_impl,
+  results = results_impl,
   show = show_text_impl,
   show_text = show_text_impl,
   append = append_impl,
@@ -409,7 +517,8 @@ end
 function NVBridge.status_report()
   local C = require 'features.opencode.client'
   local S = require 'features.opencode.sessions'
-  local target = S.target_id()
+  local internal = S.internal_id and S.internal_id() or nil
+  local external = S.external_id and S.external_id() or nil
   local bound = S.bound()
   local lines = {
     'Service',
@@ -421,8 +530,9 @@ function NVBridge.status_report()
     lines[#lines + 1] = '  error:   ' .. tostring(C.last_error)
   end
   lines[#lines + 1] = ''
-  lines[#lines + 1] = 'Target: ' .. (target or '(none)')
-  lines[#lines + 1] = ('Bound sessions (%d):'):format(#bound)
+  lines[#lines + 1] = 'Internal (nvim): ' .. (internal or '(none)')
+  lines[#lines + 1] = 'External (TUI):  ' .. (external or '(none)')
+  lines[#lines + 1] = ('Tracked sessions (%d):'):format(#bound)
   if #bound == 0 then
     lines[#lines + 1] = '  (none)'
   else
@@ -434,7 +544,7 @@ function NVBridge.status_report()
       local waiting = (perms + forms > 0) and (' waiting=' .. perms .. 'p/' .. forms .. 'f') or ''
       local agent_name = info.agent and (' agent=' .. tostring(info.agent)) or ''
       local control = ' control=' .. (S.control_enabled(id) and 'on' or 'off')
-      local mark = (id == target) and '* ' or '  '
+      local mark = (id == internal or id == external) and '* ' or '  '
       lines[#lines + 1] = ('%s%s [%s, %s%s%s%s] %s'):format(mark, id, kind, state, control, agent_name, waiting, info.title or '(untitled)')
     end
   end
@@ -481,32 +591,8 @@ function NVBridge.setup()
   require('features.opencode.transcript').setup()
   require('features.opencode.requests').setup()
 
-  --- Toggle or set Neovim RPC control authorization for the target session.
-  local function toggle_control(mode)
-    local S = require 'features.opencode.sessions'
-    local id = S.target_id()
-    if not id then
-      NVMessages.info 'No OpenCode session attached'
-      return
-    end
-    local next_state
-    if mode == 'on' then
-      next_state = true
-    elseif mode == 'off' then
-      next_state = false
-    else
-      next_state = not S.control_enabled(id)
-    end
-    S.set_control(id, next_state)
-    require('features.bridge.registry').write()
-    NVMessages.info(('Editor RPC control %s for %s'):format(next_state and 'enabled' or 'disabled', id:sub(1, 12)), { title = 'OpenCode' })
-  end
-
-  NVBridge.toggle_control = toggle_control
-
   vim.api.nvim_create_user_command('NVAgent', function(args)
     local arg = vim.trim(args.args)
-    local parts = vim.split(arg, '%s+', { trimempty = true })
     if arg == '' then
       NVBridge.open()
     elseif arg == 'stop' then
@@ -519,28 +605,21 @@ function NVBridge.setup()
       NVMessages.pager { { 'NVAgent status\n', 'Title' }, { NVBridge.status_report() } }
     elseif arg == 'bridge' then
       NVMessages.pager { { 'NVAgent bridge\n', 'Title' }, { NVBridge.bridge_report() } }
-    elseif parts[1] == 'control' then
-      toggle_control(parts[2] or 'toggle')
+    elseif arg == 'results' then
+      NVBridge.open_results()
     else
       agent().send(arg)
     end
   end, {
     nargs = '*',
-    desc = 'Open the agent transcript, prompt it, inspect status/bridge, toggle RPC control, stop, new, or reconnect',
-    complete = function(_, line)
-      local parts = vim.split(line, '%s+', { trimempty = false })
-      if #parts <= 2 then
-        return { 'new', 'stop', 'reconnect', 'status', 'bridge', 'control' }
-      end
-      if parts[2] == 'control' and #parts == 3 then
-        return { 'toggle', 'on', 'off' }
-      end
-      return {}
+    desc = 'Open internal agent transcript, prompt it, inspect status/bridge/results, stop, new, or reconnect',
+    complete = function()
+      return { 'new', 'stop', 'reconnect', 'status', 'bridge', 'results' }
     end,
   })
 
   K.map { NVKeymaps.agent, 'Agent transcript', NVBridge.toggle, mode = 'n' }
-  K.map { '<leader>at', 'Toggle OpenCode editor RPC control', function() toggle_control 'toggle' end, mode = 'n' }
+  K.map { '<leader>ar', 'Open agent results picker', NVBridge.open_results, mode = 'n' }
 end
 
 return NVBridge

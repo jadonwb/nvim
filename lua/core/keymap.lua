@@ -25,7 +25,6 @@ NVKeymaps = {
   restart = '<A-r>',
 
   layout_toggle = '<M-i>',
-  bottom_cycle = '<M-m>',
   agent = '<M-a>',
 }
 

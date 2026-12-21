@@ -1,8 +1,9 @@
 # Quickfix
 
 One quickfix list, filled only when you ask (`features/quickfix.lua`). It shows
-in the bottom panel's quickfix tab; without the layout (a host's editor, focus
-mode) it opens as Vim's own window. Nothing fills it in the background.
+in the bottom slot (independent from the terminal); without the layout (a
+host's editor, focus mode) it opens as Vim's own window. Nothing fills it in
+the background.
 
 ## Filling it
 
@@ -24,7 +25,7 @@ An empty result is a notification, and the previous list stays.
 | --------------------- | ------------------------------------------------------------- |
 | `]q` / `[q`           | next / previous item, wrapping at either end                  |
 | `]Q` / `[Q`           | last / first item                                             |
-| `<leader>xx`          | show / hide the list (hiding returns the panel to the prompt) |
+| `<leader>xx`          | show / hide the quickfix list in the bottom slot              |
 | `<leader>xs`          | search the list (snacks picker)                               |
 | `<` / `>` in the list | older / newer list (`:colder` / `:cnewer`)                    |
 

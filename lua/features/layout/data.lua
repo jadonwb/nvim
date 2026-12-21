@@ -378,7 +378,9 @@ local DB = (vim.env.XDG_DATA_HOME or (vim.env.HOME .. '/.local/share')) .. '/ope
 --- (the prompt panel's target).
 function M.session_id()
   local ok, id = pcall(function()
-    return require('features.opencode.attach').stored_id(vim.fn.getcwd())
+    local a = require 'features.opencode.attach'
+    local cwd = vim.fn.getcwd()
+    return a.external_id(cwd) or a.internal_id(cwd)
   end)
   return ok and id or nil
 end

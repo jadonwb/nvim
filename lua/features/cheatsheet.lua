@@ -33,8 +33,7 @@ local function curated()
       '󰕰',
       {
         { 'Focus mode (layout on / off)', k.layout_toggle },
-        { 'Bottom panel show / hide', '<C-/>' },
-        { 'Bottom panel: next mode', k.bottom_cycle },
+        { 'Bottom terminal show / hide', '<C-/>' },
         { 'Expand panel → dashboard', 'E (in panel)' },
         { 'Hide panel', k.close .. ' (in panel)' },
         { 'Reset sizes', k.layout_equalize },

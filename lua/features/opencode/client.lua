@@ -556,4 +556,24 @@ function M.reply_permission(session_id, request_id, decision, message, cb)
   M.request('POST', ('/api/session/%s/permission/%s/reply'):format(session_id, request_id), { decision = decision, message = message }, cb)
 end
 
+--- Append text directly into the external OpenCode TUI composer (without
+--- submitting) via the `nvim-bridge` plugin RPC.
+---@param text string
+---@param opts? { mode?: 'append'|'replace_command', sessionID?: string|nil, cwd?: string }
+---@param cb? fun(err: string|nil, data: any)
+function M.tui_append(text, opts, cb)
+  opts = opts or {}
+  local cwd = opts.cwd or vim.fn.getcwd()
+  local input = {
+    text = text,
+    mode = opts.mode or 'append',
+    cwd = cwd,
+  }
+  if opts.sessionID then
+    input.sessionID = opts.sessionID
+  end
+  local path = '/api/rpc/nvim-bridge/appendPrompt?location[directory]=' .. M.q(cwd)
+  M.request('POST', path, { input = input }, cb)
+end
+
 return M

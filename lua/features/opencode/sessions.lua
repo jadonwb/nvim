@@ -37,12 +37,6 @@ M.activity = {}
 ---@type table<string, boolean>
 local tracked = {}
 
---- Explicit per-session override for Neovim RPC control (`nvim_control`).
---- Internal sessions default to true; external sessions default to false
---- unless explicitly opted in via `M.set_control(id, true)`.
----@type table<string, boolean>
-M.control_opt_in = {}
-
 local function log()
   return NVLog and NVLog.get 'nv-opencode' or nil
 end
@@ -53,13 +47,29 @@ local function changed(id)
   end)
 end
 
---- The session the prompt panel sends to, for this directory.
+--- The external OpenCode TUI session attached to this directory, if any.
 ---@return string|nil
-function M.target_id()
+function M.external_id()
   local ok, id = pcall(function()
-    return require('features.opencode.attach').stored_id(vim.fn.getcwd())
+    return require('features.opencode.attach').external_id(vim.fn.getcwd())
   end)
   return ok and id or nil
+end
+
+--- The internal Neovim agent session for this directory, if any.
+---@return string|nil
+function M.internal_id()
+  local ok, id = pcall(function()
+    return require('features.opencode.attach').internal_id(vim.fn.getcwd())
+  end)
+  return ok and id or nil
+end
+
+--- Active session for status display: external TUI session if attached, else
+--- the internal Neovim agent session.
+---@return string|nil
+function M.target_id()
+  return M.external_id() or M.internal_id()
 end
 
 ---@param id string|nil
@@ -69,33 +79,12 @@ function M.is_internal(id)
   return type(info) == 'table' and type(info.metadata) == 'table' and info.metadata.origin == M.ORIGIN
 end
 
---- Whether `id` is authorized to use Neovim RPC control tools.
---- Internal sessions are authorized by default; external sessions require opt-in.
+--- Only internal Neovim sessions are authorized for `nvim_control`.
+--- External TUI sessions never receive editor control tools.
 ---@param id string|nil
 ---@return boolean
 function M.control_enabled(id)
-  if not id then
-    return false
-  end
-  if M.control_opt_in[id] ~= nil then
-    return M.control_opt_in[id] == true
-  end
   return M.is_internal(id)
-end
-
---- Opt a session in or out of Neovim RPC control (pass nil to reset to default).
----@param id string
----@param enabled boolean|nil
-function M.set_control(id, enabled)
-  if not id then
-    return
-  end
-  M.control_opt_in[id] = enabled
-  local l = log()
-  if l then
-    l.debug('session control changed', { id = id, enabled = M.control_enabled(id), override = enabled })
-  end
-  changed(id)
 end
 
 ---@return integer permissions, integer forms
@@ -187,12 +176,10 @@ function M.untrack(id)
     end
   end
   tracked[id] = nil
-  M.control_opt_in[id] = nil
   changed(id)
 end
 
---- Sessions this editor connected to: tracked ones (the target, and those
---- whose transcript was opened here). Sorted, for the editor registry.
+--- Sessions this editor connected to: tracked ones. Sorted, for the editor registry.
 ---@return string[]
 function M.bound()
   local out = vim.tbl_keys(tracked)
@@ -200,25 +187,13 @@ function M.bound()
   return out
 end
 
---- Tracked sessions authorized for Neovim RPC control (`nvim_control`).
+--- Tracked internal sessions authorized for `nvim_control`.
+--- External sessions are never included.
 ---@return string[]
 function M.control_bound()
   local out = {}
   for id in pairs(tracked) do
     if M.control_enabled(id) then
-      out[#out + 1] = id
-    end
-  end
-  table.sort(out)
-  return out
-end
-
---- Tracked sessions explicitly opted into Neovim RPC control (e.g. external sessions).
----@return string[]
-function M.control_opt_in_ids()
-  local out = {}
-  for id in pairs(tracked) do
-    if M.control_opt_in[id] == true then
       out[#out + 1] = id
     end
   end
@@ -394,11 +369,15 @@ function M.setup()
       changed(M.target_id())
     end,
   })
-  -- Follow the target for this directory as soon as there is one.
+  -- Follow both the external TUI session and internal Neovim session for this directory.
   local function follow()
-    local id = M.target_id()
-    if id then
-      M.track(id)
+    local ext = M.external_id()
+    if ext then
+      M.track(ext)
+    end
+    local int = M.internal_id()
+    if int then
+      M.track(int)
     end
   end
   vim.api.nvim_create_autocmd('DirChanged', { group = group, callback = follow })

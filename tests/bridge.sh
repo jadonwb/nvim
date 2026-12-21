@@ -54,6 +54,7 @@ local routes = {
   ['GET /api/session/ses_ext/form'] = { data = {} },
   ['POST /api/session/ses_int/prompt'] = { data = { id = 'msg_u2' } },
   ['POST /api/session'] = { data = { id = 'ses_new', title = 'New', metadata = { origin = 'nvim' } } },
+  ['POST /api/rpc/nvim-bridge/appendPrompt'] = { output = { ok = true } },
 }
 C.spawn = function(argv, opts, on_exit)
   local url = argv[#argv]
@@ -230,14 +231,22 @@ local entry_file = vim.fn.glob(vim.env.XDG_RUNTIME_DIR .. '/nvim-bridge/*.json',
 local entry = entry_file and vim.json.decode(table.concat(vim.fn.readfile(entry_file), '\n')) or {}
 add('registry sessions=' .. tostring(type(entry.sessions) == 'table' and vim.tbl_contains(entry.sessions, 'ses_int') and vim.tbl_contains(entry.sessions, 'ses_ext')))
 add('registry control=' .. tostring(type(entry.control_sessions) == 'table' and vim.tbl_contains(entry.control_sessions, 'ses_int') and not vim.tbl_contains(entry.control_sessions, 'ses_ext')))
-S.set_control('ses_ext', true)
-require('features.bridge.registry').write()
-entry = vim.json.decode(table.concat(vim.fn.readfile(entry_file), '\n'))
-add('registry opt_in=' .. tostring(vim.tbl_contains(entry.control_sessions, 'ses_ext') and vim.tbl_contains(entry.control_opt_in, 'ses_ext')))
 S.untrack 'ses_ext'
 require('features.bridge.registry').write()
 entry = vim.json.decode(table.concat(vim.fn.readfile(entry_file), '\n'))
 add('untracked leaves registry=' .. tostring(not vim.tbl_contains(entry.sessions, 'ses_ext')))
+
+-- Floating internal prompt + presets + external TUI prompt append (without sending).
+local P = require 'features.opencode.prompt'
+local pwin = P.open { prefill = 'hello internal', insert = false }
+add('prompt float=' .. tostring(P.is_open() and vim.api.nvim_win_get_config(pwin).relative == 'editor'))
+add('prompt presets=' .. tostring(#P.presets() > 0))
+P.close()
+local rpc_before = #calls
+require('features.opencode.context').add('@a.lua:10')
+settle()
+local last_rpc = calls[#calls]
+add('tui append=' .. tostring(#calls == rpc_before + 1 and last_rpc.url:find('/api/rpc/nvim-bridge/appendPrompt', 1, true) ~= nil))
 
 -- The OpenCode panel waits for a session unless shown explicitly.
 add('idle panel=' .. tostring(NVSlots.idle_session_panel('right_mid', { closed = {}, shown = {}, providers = {} })))
@@ -250,7 +259,12 @@ add('registry=' .. tostring(#registry == 1))
 add('open_file=' .. tostring(NVBridge.open_file(vim.env.PROBE_FILE, 2)))
 add('open_line=' .. vim.api.nvim_win_get_cursor(0)[1])
 local ctx = vim.json.decode(NVBridge.call_json('context', '{}'))
-add('bridge context=' .. tostring(ctx.ok and ctx.data and ctx.data.line == 2))
+add('bridge context=' .. tostring(ctx.ok and ctx.data and ctx.data.line == 2 and ctx.data.line_text == 'beta'))
+local res_push = vim.json.decode(NVBridge.call_json('results', vim.json.encode {
+  title = 'Matches',
+  items = { { path = vim.env.PROBE_FILE, line = 2, text = 'beta line' } },
+}))
+add('bridge results=' .. tostring(res_push.ok and res_push.data.count == 1 and NVBridge._results ~= nil and #NVBridge._results.items == 1))
 add('show_text=' .. tostring(NVBridge.show_text('Report', 'line one\nline two') and vim.bo.filetype == 'markdown'))
 
 io.write('\n' .. table.concat(out, '\n') .. '\n')
@@ -309,8 +323,10 @@ check 'hidden skipped=false'
 check 'describe=edit a.lua (+1)'
 check 'registry sessions=true'
 check 'registry control=true'
-check 'registry opt_in=true'
 check 'untracked leaves registry=true'
+check 'prompt float=true'
+check 'prompt presets=true'
+check 'tui append=true'
 check 'idle panel=true'
 check 'shown panel=false'
 check 'other slots=false'
@@ -318,6 +334,7 @@ check 'registry=true'
 check 'open_file=true'
 check 'open_line=2'
 check 'bridge context=true'
+check 'bridge results=true'
 check 'show_text=true'
 
 [ "$fail" = 0 ] && echo 'bridge: pass' || { echo 'bridge: FAIL'; exit 1; }

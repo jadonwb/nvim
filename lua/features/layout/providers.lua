@@ -213,9 +213,9 @@ function M.session(win, slot)
 
   if not oc.id then
     -- Short rows: the panel is narrow.
-    lines[#lines + 1] = { { ' SPC as ', 'NvKey' }, { ' attach a session', 'NvMuted' } }
-    lines[#lines + 1] = { { ' SPC an ', 'NvKey' }, { ' new nvim session', 'NvMuted' } }
-    lines[#lines + 1] = { { 'or just prompt below', 'NvMuted' } }
+    lines[#lines + 1] = { { ' SPC aa ', 'NvKey' }, { ' neovim agent prompt', 'NvMuted' } }
+    lines[#lines + 1] = { { ' SPC ap ', 'NvKey' }, { ' preset prompts', 'NvMuted' } }
+    lines[#lines + 1] = { { ' SPC as ', 'NvKey' }, { ' attach TUI session', 'NvMuted' } }
     return show(win, slot, 'session', lines, {})
   end
 
@@ -440,104 +440,6 @@ function M.quickfix(win, name)
   return show_qflist(win, name)
 end
 
---- Prompt surface. Editable for now; the real prompt buffer arrives with the
---- bridge work.
----@param win WinID
----@return boolean
-function M.prompt(win, name)
-  local slot = name or 'bottom'
-  -- One prompt buffer per slot, kept by the module (not the window), so a
-  -- draft survives a mode switch and hiding/showing the panel.
-  M.prompt_bufs = M.prompt_bufs or {}
-  local buf = M.prompt_bufs[slot]
-
-  if not (buf and vim.api.nvim_buf_is_valid(buf)) then
-    buf = vim.api.nvim_create_buf(false, true)
-    M.prompt_bufs[slot] = buf
-    vim.bo[buf].buftype = 'nofile'
-    vim.bo[buf].bufhidden = 'hide'
-    vim.bo[buf].swapfile = false
-    vim.bo[buf].filetype = 'nvprompt'
-    vim.b[buf].nv_slot = slot
-    -- A URI for the prompt's language server (features/opencode/prompt_lsp).
-    pcall(vim.api.nvim_buf_set_name, buf, 'opencode://prompt' .. (slot == 'bottom' and '' or ('/' .. slot)))
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '' })
-    vim.bo[buf].modifiable = true
-
-    -- A hint while the prompt is empty, removed as soon as there is text and
-    -- restored when it is cleared again.
-    local hint_ns = vim.api.nvim_create_namespace('nvprompt-' .. buf)
-    local hint_id
-    local function sync_hint()
-      local empty = vim.trim(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or '') == ''
-      if empty and not hint_id then
-        hint_id = vim.api.nvim_buf_set_extmark(buf, hint_ns, 0, 0, {
-          virt_text = { { 'Ask opencode…', 'NvMuted' } },
-          virt_text_pos = 'overlay',
-        })
-      elseif not empty and hint_id then
-        pcall(vim.api.nvim_buf_del_extmark, buf, hint_ns, hint_id)
-        hint_id = nil
-      end
-    end
-    vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'BufEnter' }, {
-      buffer = buf,
-      callback = sync_hint,
-    })
-    sync_hint()
-
-    ---@param delivery? 'queue'|'steer'
-    local function submit(delivery)
-      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-      local text = vim.trim(table.concat(lines, '\n'))
-      if text == '' then
-        return
-      end
-      if not NVBridge then
-        NVMessages.warn 'Agent bridge is unavailable'
-        return
-      end
-      vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '' })
-      NVBridge.submit(text, {
-        delivery = delivery,
-        -- Not sent: the draft comes back (unless something new was typed).
-        on_error = function()
-          if vim.api.nvim_buf_is_valid(buf) and vim.trim(table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '')) == '' then
-            vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-          end
-        end,
-      })
-    end
-
-    -- Enter sends from normal and insert mode; the panel is a prompt, not a
-    -- scratch pad. A busy agent gets it after its turn (queue); <M-CR>
-    -- interjects (steer). <S-CR> / <C-j> add a line.
-    vim.keymap.set({ 'n', 'i' }, '<CR>', function()
-      -- With a completion selected, Enter accepts it (matching blink's <CR>
-      -- map); otherwise it sends.
-      local ok, blink = pcall(require, 'blink.cmp')
-      if ok and vim.fn.mode() == 'i' and blink.is_visible() and blink.get_selected_item() then
-        blink.accept()
-        return
-      end
-      submit 'queue'
-    end, { buffer = buf, nowait = true, desc = 'Send prompt (or accept the completion)' })
-    vim.keymap.set({ 'n', 'i' }, '<M-CR>', function()
-      submit 'steer'
-    end, { buffer = buf, nowait = true, desc = 'Send prompt now (steer the running turn)' })
-    vim.keymap.set('i', '<S-CR>', '<CR>', { buffer = buf, desc = 'New line' })
-    vim.keymap.set('i', '<C-j>', '<CR>', { buffer = buf, desc = 'New line' })
-    -- References highlighted; completion, hover and gd from the prompt server.
-    pcall(function()
-      require('features.opencode.context').setup_buffer(buf)
-    end)
-  end
-
-  NVSlots.set_buffer(slot, buf)
-  vim.wo[win].wrap = true
-  return true
-end
-
 -- ── empty ──────────────────────────────────────────────────────────────────
 
 --- A panel with nothing in it. The window keeps the placeholder buffer it was
@@ -554,7 +456,6 @@ M.by_name = {
   changes = M.changes,
   session = M.session,
   lsp = M.lsp,
-  prompt = M.prompt,
   quickfix = M.quickfix,
   empty = M.empty,
   terminal = function(win, slot)

@@ -4,6 +4,7 @@ NVClose = {}
 NVClose.priority = {
   'diffview',
   'compare',
+  'opencode_prompt',
   'lsp_popup',
   'lsp_signature',
   'nvlazy',

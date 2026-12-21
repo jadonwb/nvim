@@ -35,13 +35,16 @@ end
 
 --- State directory name kept from the removed artifact feature so existing
 --- attachments keep working.
+--- `attachments_path` stores external TUI sessions attached per directory.
+--- `internal_path` stores the internal Neovim agent session per directory.
 M.attachments_path = vim.fn.stdpath 'state' .. '/opencode-artifacts/attachments.json'
+M.internal_path = vim.fn.stdpath 'state' .. '/opencode-artifacts/internal.json'
 
 local attachments = { path = nil, map = nil }
+local internals = { path = nil, map = nil }
 
---- Read the persisted attachments map, tolerating a missing or invalid file.
-function fn.read_attachments()
-  local ok, lines = pcall(vim.fn.readfile, M.attachments_path)
+local function read_map(path)
+  local ok, lines = pcall(vim.fn.readfile, path)
   if not ok or type(lines) ~= 'table' or #lines == 0 then
     return {}
   end
@@ -52,7 +55,27 @@ function fn.read_attachments()
   return decoded
 end
 
---- In-memory cache of the attachments map; reloaded when the path changes.
+local function save_map(path, map)
+  vim.fn.mkdir(vim.fn.fnamemodify(path, ':h'), 'p')
+  local tmp = path .. '.tmp'
+  local payload = next(map) == nil and vim.empty_dict() or map
+  local ok, write_err = pcall(vim.fn.writefile, { vim.json.encode(payload) }, tmp)
+  if not ok then
+    return nil, write_err
+  end
+  local moved, rename_err = vim.uv.fs_rename(tmp, path)
+  if not moved then
+    return nil, rename_err
+  end
+  return true
+end
+
+--- Read the persisted external attachments map, tolerating a missing or invalid file.
+function fn.read_attachments()
+  return read_map(M.attachments_path)
+end
+
+--- In-memory cache of the external attachments map; reloaded when the path changes.
 function fn.load_attachments()
   if attachments.path ~= M.attachments_path or attachments.map == nil then
     attachments = { path = M.attachments_path, map = fn.read_attachments() }
@@ -60,28 +83,30 @@ function fn.load_attachments()
   return attachments.map
 end
 
---- Test/reload seam: drop the cache so the next read hits disk.
-function fn.reload_attachments()
-  attachments = { path = nil, map = nil }
+function fn.load_internals()
+  if internals.path ~= M.internal_path or internals.map == nil then
+    internals = { path = M.internal_path, map = read_map(M.internal_path) }
+  end
+  return internals.map
 end
 
---- Atomically persist the map: `mkdir -p`, write `.tmp`, rename into place.
+--- Test/reload seam: drop caches so the next read hits disk.
+function fn.reload_attachments()
+  attachments = { path = nil, map = nil }
+  internals = { path = nil, map = nil }
+end
+
+--- Atomically persist the external attachments map.
 function fn.save_attachments(map)
-  vim.fn.mkdir(vim.fn.fnamemodify(M.attachments_path, ':h'), 'p')
-  local tmp = M.attachments_path .. '.tmp'
-  -- An empty Lua table encodes as an object only through vim.empty_dict().
-  local payload = next(map) == nil and vim.empty_dict() or map
-  local ok, write_err = pcall(vim.fn.writefile, { vim.json.encode(payload) }, tmp)
-  if not ok then
-    attachments = { path = M.attachments_path, map = map }
-    return nil, write_err
-  end
-  local moved, rename_err = vim.uv.fs_rename(tmp, M.attachments_path)
+  local ok, err = save_map(M.attachments_path, map)
   attachments = { path = M.attachments_path, map = map }
-  if not moved then
-    return nil, rename_err
-  end
-  return true
+  return ok, err
+end
+
+function fn.save_internals(map)
+  local ok, err = save_map(M.internal_path, map)
+  internals = { path = M.internal_path, map = map }
+  return ok, err
 end
 
 --- Normalized cwd key for this tab.
@@ -89,9 +114,20 @@ function fn.attachment_key(location)
   return vim.fs.normalize(location or tab_cwd())
 end
 
---- Stored session id for a directory, or nil.
+--- Stored external TUI session id for a directory, or nil.
 function M.stored_id(location)
   local id = fn.load_attachments()[fn.attachment_key(location)]
+  if type(id) == 'string' and id ~= '' then
+    return id
+  end
+  return nil
+end
+
+M.external_id = M.stored_id
+
+--- Stored internal Neovim agent session id for a directory, or nil.
+function M.internal_id(location)
+  local id = fn.load_internals()[fn.attachment_key(location)]
   if type(id) == 'string' and id ~= '' then
     return id
   end
@@ -141,6 +177,37 @@ function fn.clear_session(location)
   end
   map[fn.attachment_key(location)] = nil
   local ok = fn.save_attachments(map)
+  changed()
+  return ok
+end
+
+function fn.set_internal(session_id, location)
+  local map = fn.load_internals()
+  local previous = map[fn.attachment_key(location)]
+  local S = package.loaded['features.opencode.sessions']
+  local T = package.loaded['features.opencode.transcript']
+  if S and previous and previous ~= session_id and not (T and T.views[previous]) then
+    S.untrack(previous)
+  end
+  map[fn.attachment_key(location)] = session_id
+  local ok = fn.save_internals(map)
+  if S and session_id then
+    S.track(session_id)
+  end
+  changed()
+  return ok
+end
+
+function fn.clear_internal(location)
+  local map = fn.load_internals()
+  local previous = map[fn.attachment_key(location)]
+  local S = package.loaded['features.opencode.sessions']
+  local T = package.loaded['features.opencode.transcript']
+  if S and previous and not (T and T.views[previous]) then
+    S.untrack(previous)
+  end
+  map[fn.attachment_key(location)] = nil
+  local ok = fn.save_internals(map)
   changed()
   return ok
 end
@@ -369,9 +436,9 @@ end
 
 -- stylua: ignore
 function M.keymaps()
-  K.map { '<leader>as', 'Attach OpenCode session', function() M.open_picker() end, mode = { 'n', 'v' } }
-  K.map { '<leader>an', 'New OpenCode session (nvim)', function() require('features.opencode.agent').new() end, mode = 'n' }
-  K.map { '<leader>ax', 'Interrupt the OpenCode session', function() require('features.opencode.agent').stop() end, mode = 'n' }
+  K.map { '<leader>as', 'Attach external OpenCode TUI session', function() M.open_picker() end, mode = { 'n', 'v' } }
+  K.map { '<leader>an', 'New internal Neovim agent session', function() require('features.opencode.agent').new() end, mode = 'n' }
+  K.map { '<leader>ax', 'Interrupt the internal Neovim agent', function() require('features.opencode.agent').stop() end, mode = 'n' }
 end
 
 --- Test surface: internals used by tests/.

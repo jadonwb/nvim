@@ -113,7 +113,7 @@ for _ in $(seq 30); do
   [ "$(nv '&filetype')" = lazy ] && break
   sleep 0.1
 done
-nv 'luaeval("(function() local p = require(\"lazy.core.config\").plugins[\"snacks.nvim\"]; p._.updates = nil; require(\"lazy.manage.checker\").report(false); vim.api.nvim_exec_autocmds(\"User\", { pattern = \"LazyUpdate\", modeline = false }) end)()")' >/dev/null
+nv 'luaeval("(function() for _, p in pairs(require(\"lazy.core.config\").plugins) do p._.updates = nil end; require(\"lazy.manage.checker\").report(false); vim.api.nvim_exec_autocmds(\"User\", { pattern = \"LazyUpdate\", modeline = false }) end)()")' >/dev/null
 sleep 0.3
 tmux -L "$server" send-keys -l q
 for _ in $(seq 30); do

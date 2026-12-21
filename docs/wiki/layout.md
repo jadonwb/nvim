@@ -72,8 +72,7 @@ Leader groups for the editor's own UI live in `features/layout/keymaps.lua`;
 | `<A-0>` / `<A-=>` / `<leader>l0`       | Restore default sizes                                                                                                                                   |
 | `<M-S-arrows>` in a panel              | Swap the panel's contents with the neighbouring panel (layout unchanged); `<leader>lw` / `<M-Tab>` swap with a picked one                               |
 | `<leader>lv` / `lm` / `lx`             | Compare: file side by side, man page side by side, close                                                                                                |
-| `<C-/>`                                | Show / hide the bottom panel (focuses a terminal or the prompt)                                                                                         |
-| `<M-m>`                                | Cycle the bottom panel (prompt / terminal / quickfix)                                                                                                   |
+| `<C-/>`                                | Toggle the bottom terminal                                                                                                                              |
 | `<leader>tb` / `tf` / `tc`             | Terminal in the bottom panel / floating (toggle) / main window; inside a terminal, _moves_ it there                                                     |
 | `<leader>tt` / `tn` / `t]` `t[`        | Pick a terminal (shows its home) / new panel terminal / next, previous                                                                                  |
 | `<Esc><Esc>` (terminal)                | Leave terminal mode                                                                                                                                     |
@@ -81,7 +80,7 @@ Leader groups for the editor's own UI live in `features/layout/keymaps.lua`;
 | `R` / `q` in a panel                   | Refresh / back to the editor                                                                                                                            |
 | `<S-Left>` / `<S-Right>`               | Narrow / widen the side columns                                                                                                                         |
 | `<S-Up>` / `<S-Down>`                  | Grow / shrink the bottom panel                                                                                                                          |
-| `-` (content)                          | Edit the directory as a buffer (oil)                                                                                                                    |
+| `-` (content)                          | Edit the directory as a buffer (canola)                                                                                                                 |
 
 ## Providers
 
@@ -92,7 +91,6 @@ Leader groups for the editor's own UI live in `features/layout/keymaps.lua`;
 | `changes`  | staged / changes / untracked with diff stats; `<CR>` opens                                                                                                                                                                                                          |
 | `session`  | the followed OpenCode session: title, model, effort, context meter with a red tick where OpenCode compacts (from `compaction.buffer` in `opencode.json[c]`), activity; tokens and charts are in the dashboard (`E`). Project and ahead/behind are in the statusline |
 | `lsp`      | attached servers, live progress, diagnostic counts; the dashboard adds each server's command, settings and init options, code actions at the cursor, buffer keymaps, and diagnostics per file                                                                       |
-| `prompt`   | the OpenCode prompt; Enter sends                                                                                                                                                                                                                                    |
 | `terminal` | the panel's terminal; any number of terminals can run, each with a home (panel, float, main window); `<M-w>` hides a float or sends a main-window terminal back to its file (also `q` in terminal-normal mode); the shell keeps running                             |
 | `quickfix` | the quickfix list                                                                                                                                                                                                                                                   |
 
@@ -115,7 +113,7 @@ the statusline never moves.
 :NVLayout slot <name> [open|close|toggle]
 :NVLayout provider <slot> <provider>
 :NVLayout swap <a> <b>
-:NVBottom [prompt|terminal|quickfix]
+:NVBottom [terminal|quickfix|hide]
 ```
 
 ## External API

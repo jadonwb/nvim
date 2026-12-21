@@ -49,10 +49,10 @@ function M.tui_models()
   return keys(data.favorite), keys(data.recent)
 end
 
---- Apply a model (and variant) to the target, or to the next session.
+--- Apply a model (and variant) to the internal Neovim agent session, or the next one.
 local function set_model(model, variant)
   local ref = { providerID = model.providerID, id = model.id, variant = variant }
-  local id = S.target_id()
+  local id = S.internal_id()
   local label = (model.name or model.id) .. (variant and (' · ' .. variant) or '')
   if not id then
     require('features.opencode.agent').next = vim.tbl_extend('force', require('features.opencode.agent').next or {}, { model = ref })
@@ -94,7 +94,7 @@ end
 function M.model()
   list('/api/model', function(models)
     local fav, recent = M.tui_models()
-    local cur = S.target_id() and S.info[S.target_id()] and S.info[S.target_id()].model or {}
+    local cur = S.internal_id() and S.info[S.internal_id()] and S.info[S.internal_id()].model or {}
     local items = {}
     for _, m in ipairs(models) do
       if m.type == nil or m.type == 'chat' then
@@ -129,7 +129,7 @@ function M.model()
 end
 
 function M.variant()
-  local id = S.target_id()
+  local id = S.internal_id()
   local cur = id and S.info[id] and S.info[id].model
   if not (cur and cur.id) then
     return NVMessages.info 'No model yet: pick one with <leader>am'
@@ -152,7 +152,7 @@ function M.agent()
     local items = vim.tbl_filter(function(a)
       return not a.hidden and a.mode ~= 'subagent'
     end, agents)
-    local id = S.target_id()
+    local id = S.internal_id()
     local cur = id and S.info[id] and S.info[id].agent
     select(items, {
       prompt = 'Agent',
@@ -206,26 +206,18 @@ function M.command()
       if not c then
         return
       end
-      local ctx = require 'features.opencode.context'
-      local buf = ctx.prompt_buf()
-      if not buf then
-        return
-      end
-      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-      lines[1] = '/' .. c.name .. ' ' .. (lines[1] or ''):gsub('^/%S*%s*', '')
-      vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-      ctx.decorate(buf)
+      require('features.opencode.context').add('/' .. c.name .. ' ', { mode = 'replace_command' })
     end)
   end)
 end
 
 -- stylua: ignore
 function M.keymaps()
-  K.map { '<leader>am', 'OpenCode model', M.model, mode = 'n' }
-  K.map { '<leader>av', 'OpenCode variant (thinking level)', M.variant, mode = 'n' }
-  K.map { '<leader>ag', 'OpenCode agent', M.agent, mode = 'n' }
-  K.map { '<leader>ak', 'OpenCode skill → prompt', M.skill, mode = 'n' }
-  K.map { '<leader>ac', 'OpenCode command → prompt', M.command, mode = 'n' }
+  K.map { '<leader>am', 'Neovim agent model', M.model, mode = 'n' }
+  K.map { '<leader>av', 'Neovim agent variant (thinking level)', M.variant, mode = 'n' }
+  K.map { '<leader>ag', 'Neovim agent profile', M.agent, mode = 'n' }
+  K.map { '<leader>ak', 'OpenCode TUI: add $skill', M.skill, mode = 'n' }
+  K.map { '<leader>ac', 'OpenCode TUI: add /command', M.command, mode = 'n' }
 end
 
 return M

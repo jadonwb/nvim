@@ -52,8 +52,8 @@ end
 -- Global commands that are not keymaps but belong in the same reference.
 for _, cmd in ipairs {
   { ':NVLayout', 'open / close / slot <name> / provider <slot> <name> / swap <a> <b> / status' },
-  { ':NVBottom', 'prompt / terminal / quickfix, or cycle' },
-  { ':NVAgent', 'open transcript, send prompt, or `new`/`stop`/`reconnect`/`status`/`bridge`/`control`' },
+  { ':NVBottom', 'show `terminal` or `quickfix` in the bottom slot, or `hide`' },
+  { ':NVAgent', 'open transcript, send prompt, or `new`/`stop`/`reconnect`/`status`/`bridge`/`results`' },
   { ':NVLog', 'scoped file-backed logs: `status`, `level <lvl> [scope]`, `open`, `clear`' },
   { ':NVExtras', 'language extras dashboard, or `<pack> [on|off]`' },
   { ':NVCheatsheet', 'this reference, drawn with volt' },
@@ -135,10 +135,11 @@ local after = {
     '[quickfix](quickfix.md).',
   },
   opencode = {
-    'In the prompt panel: `CR` send (accepts a completion when one is selected),',
-    '`M-CR` steer the running turn, `S-CR` / `C-j` new line, `M-a` transcript.',
-    'Completion after `@` (files), `$` (skills) and `/` (commands, at the start);',
-    '`K` previews a reference, `gd` opens it.',
+    'In the prompt float (`<leader>aa`): `CR` send (accepts a completion when one is',
+    'selected), `M-CR` steer the running turn, `S-CR` / `C-j` new line, `M-p`',
+    'presets, `M-a` transcript, `q`/`Esc` close. Completion after `@` (files),',
+    '`$` (skills) and `/` (commands, at the start); `K` previews a reference,',
+    '`gd` opens it.',
   },
 }
 local index = {}
@@ -189,7 +190,6 @@ out[#out + 1] = ''
 out[#out + 1] = '## Notes'
 out[#out + 1] = ''
 out[#out + 1] = '- `<M-i>` toggles focus mode; the layout restores exactly the slots that were open.'
-out[#out + 1] = '- `<M-m>` cycles the bottom panel modes.'
 out[#out + 1] = '- `<M-a>` opens the agent transcript.'
 out[#out + 1] = '- Window navigation is `<C-h>/<C-j>/<C-k>/<C-l>` everywhere, including the explorer.'
 out[#out + 1] = '- `q`/`<Esc>` close floats and panels; the command line floats in the upper third.'

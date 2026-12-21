@@ -27,6 +27,7 @@ local function deferred(layout, agent)
     module('features.opencode.context', 'keymaps')
     module('features.opencode.pickers', 'keymaps')
     module('features.opencode.requests', 'keymaps')
+    module('features.opencode.prompt', 'keymaps')
   end
 end
 
@@ -81,6 +82,7 @@ function M.setup()
   if agent then
     require('features.bridge').setup()
     require('features.opencode.attach').setup()
+    require('features.opencode.prompt').setup()
   end
 
   vim.api.nvim_create_autocmd('User', {

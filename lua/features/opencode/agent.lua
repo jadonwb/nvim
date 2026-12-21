@@ -1,11 +1,10 @@
--- The prompt panel's agent: send to the target session, open its transcript,
--- start a new internal session, interrupt.
+-- Internal Neovim agent: owns this directory's internal `nvim` session
+-- (`metadata.origin = "nvim"`, `agent = "nvim"`), sends prompts from the
+-- floating prompt popup (`features/opencode/prompt.lua`), opens its
+-- transcript, starts a fresh session, and interrupts its turn.
 --
--- The target is this directory's attached session (features/opencode/
--- attach.lua). Without one, the first prompt creates an internal session
--- (tagged `metadata.origin = "nvim"`) and attaches it. Internal sessions show
--- their transcript here; external ones (a TUI session) are only sent to — the
--- conversation shows where it lives.
+-- External OpenCode TUI sessions are completely separate: they never share
+-- this prompt/agent path and never receive `nvim_control`.
 
 NVAgent = {}
 local M = NVAgent
@@ -24,11 +23,10 @@ local function transcript()
   return require 'features.opencode.transcript'
 end
 
---- Create an internal session for this directory and attach it.
+--- Create a fresh internal Neovim agent session for this directory.
 ---@param cb fun(id: string|nil, err: string|nil)
 function M.create(cb)
   local cwd = vim.fn.getcwd()
-  -- Model / agent chosen before there was a session (features/opencode/pickers).
   local opts = {
     agent = M.DEFAULT_AGENT,
     metadata = { origin = S.ORIGIN },
@@ -43,34 +41,33 @@ function M.create(cb)
       return cb(nil, err or 'no session id')
     end
     S.info[info.id] = info
-    attach()._internal.set_session(info.id, cwd)
+    attach()._internal.set_internal(info.id, cwd)
     S.track(info.id)
     cb(info.id)
   end)
 end
 
---- The target session, created when there is none.
+--- The internal Neovim session for this directory, created when there is none.
 ---@param cb fun(id: string|nil, err: string|nil)
 function M.target(cb)
-  local id = S.target_id()
+  local id = S.internal_id()
   if id then
     if S.info[id] then
       return cb(id)
     end
-    return S.track(id, function(info, err)
-      if not info then
-        return cb(nil, err)
+    return S.track(id, function(info)
+      if info and S.is_internal(id) then
+        return cb(id)
       end
-      cb(id)
+      -- Stale or deleted internal session: start a fresh one cleanly.
+      M.create(cb)
     end)
   end
   M.create(cb)
 end
 
---- Send `text` to the target. References in it (`@path:a-b`, `$skill`)
---- become attachments; a leading `/command args` runs that command.
---- `opts.delivery`: 'steer' interjects while the agent works; otherwise it
---- queues behind the current turn.
+--- Send `text` to the internal Neovim agent session. References (`@path:a-b`,
+--- `$skill`) become attachments; a leading `/command args` runs that command.
 ---@param text string
 ---@param opts? { delivery?: 'queue'|'steer', on_error?: fun(err: string) }
 function M.send(text, opts)
@@ -90,20 +87,15 @@ function M.send(text, opts)
       if not id then
         return fail(err)
       end
-      local internal = S.is_internal(id)
-      if internal and not transcript().visible(id) then
+      if not transcript().visible(id) then
         transcript().open(id)
-      elseif internal then
+      else
         transcript().view(id)
       end
       local input = context.parse(text, known.skills, known.commands)
       local function done(perr)
         if perr then
           return fail(perr)
-        end
-        if not internal then
-          local info = S.info[id] or {}
-          NVMessages.info(('Sent to %s'):format(info.title or id:sub(1, 12)), { title = 'OpenCode' })
         end
       end
       if input.command then
@@ -122,25 +114,22 @@ function M.send(text, opts)
   end)
 end
 
---- Show the target's transcript (internal sessions only).
+--- Show the internal Neovim agent session's transcript.
 function M.open()
-  local id = S.target_id()
+  local id = S.internal_id()
   if not id then
-    NVMessages.info 'No OpenCode session yet: send a prompt, or attach one with <leader>as'
+    NVMessages.info 'No internal Neovim agent session yet: press <leader>aa to prompt, or <leader>an to start one'
     return
   end
   S.track(id, function(info)
     if not info then
-      return NVMessages.warn 'The attached OpenCode session is gone; attach another with <leader>as'
-    end
-    if not S.is_internal(id) then
-      return NVMessages.info(('"%s" is an external session; its conversation is in the TUI'):format(info.title or id))
+      return NVMessages.warn 'The internal Neovim agent session is gone; start a new one with <leader>an'
     end
     transcript().open(id)
   end)
 end
 
---- Start a fresh internal session and show it.
+--- Start a fresh internal Neovim agent session and show it.
 function M.new()
   M.create(function(id, err)
     if not id then
@@ -150,9 +139,9 @@ function M.new()
   end)
 end
 
---- Interrupt the target's current turn.
+--- Interrupt the internal Neovim agent's current turn.
 function M.stop()
-  local id = S.target_id()
+  local id = S.internal_id()
   if id and S.busy[id] then
     C.interrupt(id)
   end

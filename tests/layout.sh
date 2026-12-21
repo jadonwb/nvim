@@ -73,17 +73,18 @@ add('hidden kept=' .. tostring(not NVSlots.is_open 'right_mid') .. ' remembered=
 NVSlots.show 'right_mid' wait()
 add('shown=' .. tostring(NVSlots.is_open 'right_mid'))
 
--- The bottom panel is opt-in, and focus mode restores exactly what was open.
+-- The bottom slot is opt-in (terminal / quickfix only; prompt is a float).
 add('bottom default=' .. tostring(NVSlots.is_open 'bottom'))
 NVSlots.show 'bottom' wait()
-local prompt_wrap = vim.wo[NVSlots.win 'bottom'].wrap
-add('bottom shown=' .. tostring(NVSlots.is_open 'bottom') .. ' provider=' .. tostring(NVSlots.provider_of 'bottom') .. ' wrap=' .. tostring(prompt_wrap))
+add('bottom shown=' .. tostring(NVSlots.is_open 'bottom') .. ' provider=' .. tostring(NVSlots.provider_of 'bottom'))
 NVSlots.set_provider('bottom', 'quickfix') wait()
 local qf_buf = vim.api.nvim_win_get_buf(NVSlots.win 'bottom')
 local qf_slot = vim.b[qf_buf].nv_slot
 NVSlots.toggle() wait() NVSlots.toggle() wait()
 add('bottom kept=' .. tostring(NVSlots.is_open 'bottom') .. ' provider=' .. tostring(NVSlots.provider_of 'bottom') .. ' qf_slot=' .. tostring(qf_slot))
-NVSlots.hide 'bottom' wait()
+-- Closing quickfix hides the bottom slot cleanly (no fallback to prompt).
+NVQuickfix.toggle() wait()
+add('qf toggle hides=' .. tostring(not NVSlots.is_open 'bottom'))
 NVSlots.toggle() wait()
 -- A panel opened while the layout is off (the transient bottom) joins the
 -- restore instead of being torn down.
@@ -154,8 +155,9 @@ check 'toggle stable=true'
 check 'hidden kept=true remembered=true'
 check 'shown=true'
 check 'bottom default=false'
-check 'bottom shown=true provider=prompt wrap=true'
+check 'bottom shown=true provider=terminal'
 check 'bottom kept=true provider=quickfix qf_slot=bottom'
+check 'qf toggle hides=true'
 check 'bottom returns=true sides=true'
 check 'bottom hidden kept=true'
 check 'repaired=true'

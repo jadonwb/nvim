@@ -52,7 +52,7 @@ NVSlots = {
     right_top = 'changes',
     right_mid = 'session',
     right_bottom = 'lsp',
-    bottom = 'prompt',
+    bottom = 'terminal',
   },
   ---@type table<TabID, NVTabState>
   _tabs = {},
@@ -480,7 +480,9 @@ function NVSlots.idle_session_panel(name, mem)
     return false
   end
   local ok, id = pcall(function()
-    return require('features.opencode.attach').stored_id(vim.fn.getcwd())
+    local a = require 'features.opencode.attach'
+    local cwd = vim.fn.getcwd()
+    return a.external_id(cwd) or a.internal_id(cwd)
   end)
   return not (ok and id)
 end

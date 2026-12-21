@@ -31,7 +31,7 @@ nvim --headless \
   "+lua vim.cmd 'NVLayout open'" \
   "+lua vim.cmd 'NVLayout slot bottom open'" \
   "+lua NVSlots.set_provider('bottom', 'quickfix')" \
-  "+lua NVSlots.set_provider('right_bottom', 'prompt')" \
+  "+lua NVSlots.set_provider('right_bottom', 'terminal')" \
   "+lua vim.fn.writefile({ 'saved=' .. tostring(NVSession.save()), 'applied=' .. tostring(NVSlots.is_applied()) }, '$tmp/save.txt')" \
   +qa! 2>"$tmp/save.err"
 
@@ -52,7 +52,7 @@ check() { grep -qx -- "$1" <<<"$got" || { printf 'FAIL: missing %s\n' "$1"; [ -s
 
 check 'applied=true'
 grep -q 'bottom=quickfix' <<<"$got" || { echo 'FAIL: bottom provider not restored'; fail=1; }
-grep -q 'right_bottom=prompt' <<<"$got" || { echo 'FAIL: right_bottom provider not restored'; fail=1; }
+grep -q 'right_bottom=terminal' <<<"$got" || { echo 'FAIL: right_bottom provider not restored'; fail=1; }
 grep -q 'right_top=changes' <<<"$got" || { echo 'FAIL: default provider missing'; fail=1; }
 grep -q 'left=explorer' <<<"$got" || { echo 'FAIL: explorer not restored'; fail=1; }
 

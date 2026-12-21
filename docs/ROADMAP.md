@@ -10,7 +10,7 @@ lands:
 
 1. **Phase 1 — Cleanup, Hardening & Split/UI Consistency** _(completed)_
 2. **Phase 2 — Unified File Navigation/Editing & Preview** _(completed)_
-3. **Phase 3 — OpenCode Internal vs. External Separation** _(in progress)_
+3. **Phase 3 — OpenCode Internal vs. External Separation** _(completed)_
 4. **Phase 4 — Data Science / R / Jupyter / Plotting**
 
 ---
@@ -80,7 +80,7 @@ renderer.
 
 ---
 
-## Phase 3 — OpenCode Internal vs. External Separation _(in progress)_
+## Phase 3 — OpenCode Internal vs. External Separation _(completed)_
 
 **Goal:** Further separate internal Neovim-driven OpenCode sessions from
 external long-running agentic sessions, give the internal Neovim agent dedicated
@@ -146,24 +146,26 @@ Completed prep (`511890c`, `2ff1c33`) and Phase 3 implementation:
   - Internal Neovim sessions default to `agent = "nvim"` (`NVAgent.DEFAULT_AGENT`).
   - System prompt tuned for fast, editor-native tasks using `nvim_control`.
 - [x] Decoupled **external / heavy agentic sessions** from Neovim control tools
-      while preserving snippet/context sending (`@path:a-b`, `<leader>ai`,
-      `<leader>aI`, `<leader>ad`):
-  - `registry.lua` publishes `sessions`, `control_sessions`, and `control_opt_in`.
-  - `plugins/nvim-bridge.ts` gates `nvim_control` strictly to the `nvim` agent
-    on control-authorized sessions or explicitly opted-in external sessions
-    (`:NVAgent control on` / `<leader>at`).
+      permanently:
+  - External sessions never appear in `control_sessions` and never receive
+    `nvim_control`.
+  - Context keys (`<leader>ai`, `<leader>aI`, `<leader>ad`, `<leader>ao`,
+    `<leader>ak`, `<leader>ac`) append directly into the external OpenCode TUI
+    composer without submitting via `plugins/nvim-bridge/tui.tsx` +
+    `POST /api/rpc/nvim-bridge/appendPrompt`.
 
 ### Prompt Popup, Bottom Panel Separation & Agent-Driven Results
 
-- [ ] Separate **terminal** and **quickfix** in the bottom slot (occupying the
-      same space when opened, without a shared Prompt/Terminal/Quickfix tab
-      strip), and move the **prompt** to a dedicated floating popup window.
-- [ ] Add a configurable **preset prompt menu** for quick actions (extensible in
-      config) instead of per-action keymaps/commands.
-- [ ] Give the internal `nvim` agent **editor output tools** (explain/show,
-      propose edit/diff, push locate results → notify + keymap to open picker).
-- [ ] Align the **external OpenCode** flow more closely with
-      `nickjvandyke/opencode.nvim` (lightweight ask/select/context sending).
+- [x] Separated **terminal** and **quickfix** in the bottom slot (independent
+      single-purpose winbars, closing either hides the bottom slot) and moved
+      the internal **prompt** into a floating popup window (`<leader>aa`,
+      [`lua/features/opencode/prompt.lua`](../lua/features/opencode/prompt.lua)).
+- [x] Added configurable **preset prompts / templates** in
+      [`lua/config/opencode_prompts.lua`](../lua/config/opencode_prompts.lua)
+      selectable from `<leader>ap` (or `<M-p>` inside the float).
+- [x] Added `results` action to `NVBridge` + `nvim-bridge` (notifies without
+      stealing focus; `<leader>ar` opens the Snacks picker with preview & jump)
+      and included active visual selection + current line in `context`.
 
 ---
 
