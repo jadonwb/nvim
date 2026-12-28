@@ -102,13 +102,14 @@ vim.api.nvim_create_autocmd('VimEnter', {
   callback = function()
     if vim.v.startreason:match '^restart' then
       -- Plugin conditions must already have used the original profile.
-      vim.g.nv_test_picker = require('lazy.core.config').plugins['nvim-tree.lua'] ~= nil
+      vim.g.nv_test_picker = require('lazy.core.config').plugins['canola.nvim'] ~= nil
       vim.defer_fn(check, 500)
     else
       vim.defer_fn(function()
         vim.cmd.edit(dir .. '/sample.txt')
+        NVSlots.open()
         assert(vim.wait(2000, function()
-          return NVSlots.provider_of('left') == 'explorer' and vim.fn.maparg('<M-r>', 'n') ~= ''
+          return NVSlots.provider_of('left') == 'empty' and vim.fn.maparg('<M-r>', 'n') ~= ''
         end), 'workspace layout or restart key missing')
         assert(NVSlots.swap('right_top', 'right_bottom'), 'could not swap Changes and LSP')
         if layout_off then
@@ -131,7 +132,7 @@ if ! timeout 15 script -q -e -c 'stty rows 55 cols 190; exec nvim --cmd "luafile
 fi
 cat "$tmp/result.json"
 NV_RESTART_RESULT="$tmp/result.json" nvim --headless -u NONE -i NONE \
-  '+lua local r = vim.json.decode(table.concat(vim.fn.readfile(vim.env.NV_RESTART_RESULT))); if not (r.profile == "workspace" and r.terminals and r.provider == "explorer" and r.explorer == "NvimTree" and r.content == vim.env.NV_RESTART_TEST .. "/sample.txt" and r.lines[1] == "restart fixture" and r.early_picker and r.positioned and r.toggle_hides_lsp and r.toggle_shows_lsp and #r.errors == 0) then vim.cmd.cquit(1) end' +qa!
+  '+lua local r = vim.json.decode(table.concat(vim.fn.readfile(vim.env.NV_RESTART_RESULT))); if not (r.profile == "workspace" and r.terminals and r.provider == "empty" and r.explorer == "nvslot" and r.content == vim.env.NV_RESTART_TEST .. "/sample.txt" and r.lines[1] == "restart fixture" and r.early_picker and r.positioned and r.toggle_hides_lsp and r.toggle_shows_lsp and #r.errors == 0) then vim.cmd.cquit(1) end' +qa!
 
 # Layout off (focus mode): Alt+r keeps it off, and the next toggle restores
 # the same swapped panels. Fresh project memory, so the swap has a known start.
@@ -142,7 +143,7 @@ if ! NV_RESTART_LAYOUT_OFF=1 XDG_STATE_HOME="$tmp/state-off" timeout 15 script -
 fi
 cat "$tmp/result-off.json"
 NV_RESTART_RESULT="$tmp/result-off.json" nvim --headless -u NONE -i NONE \
-  '+lua local r = vim.json.decode(table.concat(vim.fn.readfile(vim.env.NV_RESTART_RESULT))); if not (r.profile == "workspace" and r.layout_off and r.applied == false and r.saved_focus and r.toggle_on and r.provider == "explorer" and r.top == "lsp" and r.bottom == "changes" and r.content == vim.env.NV_RESTART_TEST .. "/sample.txt" and r.lines[1] == "restart fixture" and #r.errors == 0) then vim.cmd.cquit(1) end' +qa!
+  '+lua local r = vim.json.decode(table.concat(vim.fn.readfile(vim.env.NV_RESTART_RESULT))); if not (r.profile == "workspace" and r.layout_off and r.applied == false and r.saved_focus and r.toggle_on and r.provider == "empty" and r.top == "lsp" and r.bottom == "changes" and r.content == vim.env.NV_RESTART_TEST .. "/sample.txt" and r.lines[1] == "restart fixture" and #r.errors == 0) then vim.cmd.cquit(1) end' +qa!
 if compgen -G "$XDG_RUNTIME_DIR/nvim-bridge/*.json" >/dev/null ||
   compgen -G "$XDG_STATE_HOME/nvim/nv-restart/*.vim" >/dev/null ||
   compgen -G "$tmp/state-off/nvim/nv-restart/*.vim" >/dev/null; then

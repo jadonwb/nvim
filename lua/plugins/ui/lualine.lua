@@ -64,15 +64,22 @@ local function recording()
   return reg ~= '' and (' REC @' .. reg .. ' ') or ''
 end
 
+local sc_cache = { key = nil, value = '' }
 local function search_count()
   if vim.v.hlsearch == 0 then
+    sc_cache.key, sc_cache.value = nil, ''
     return ''
+  end
+  local buf = vim.api.nvim_get_current_buf()
+  local pos = vim.api.nvim_win_get_cursor(0)
+  local key = ('%d:%d:%d:%d:%s'):format(buf, vim.b[buf].changedtick or 0, pos[1], pos[2], vim.fn.getreg '/')
+  if sc_cache.key == key then
+    return sc_cache.value
   end
   local sc = vim.fn.searchcount { recompute = true, maxcount = 999 }
-  if sc.total == 0 then
-    return ''
-  end
-  return (' %d/%d '):format(sc.current, sc.total)
+  sc_cache.key = key
+  sc_cache.value = sc.total == 0 and '' or (' %d/%d '):format(sc.current, sc.total)
+  return sc_cache.value
 end
 
 --- File icon plus a shortened name. The directory is in the session panel, so
@@ -83,8 +90,8 @@ local SPECIAL = {
   nvprompt = ' Prompt ',
   nvcheatsheet = ' Cheatsheet ',
   canola = ' Directory ',
+  nvrootdir = ' Root Directory ',
   nvfilter = ' Filter ',
-  NvimTree = ' Explorer ',
   snacks_picker_input = ' Picker ',
   snacks_picker_list = ' Picker ',
   nvchanges = ' Changes ',
@@ -239,7 +246,7 @@ return {
             return NVMiller and NVMiller.left_statusline and NVMiller.left_statusline() or ''
           end,
           cond = function()
-            return NVMiller and NVMiller.is_open and NVMiller.is_open()
+            return NVMiller and NVMiller.is_active_tab and NVMiller.is_active_tab()
           end,
           padding = { left = 2, right = 0 },
         },
@@ -262,7 +269,7 @@ return {
             return NVMiller and NVMiller.entry_meta_statusline and NVMiller.entry_meta_statusline() or ''
           end,
           cond = function()
-            return NVMiller and NVMiller.is_open and NVMiller.is_open()
+            return NVMiller and NVMiller.is_active_tab and NVMiller.is_active_tab()
           end,
           padding = { left = 1, right = 1 },
         },

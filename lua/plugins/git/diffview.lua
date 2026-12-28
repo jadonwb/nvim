@@ -18,29 +18,48 @@ local pending_difftool_dir
 -- entries would stay listed and loaded in the buffer picker forever.
 local difftool_bufs = setmetatable({}, { __mode = 'k' })
 
-function NVDiffview.is_diffview_tab(tabid)
+-- Originating tab/window captured before opening a Diffview tab, so closing
+-- Diffview returns to where the user came from instead of the right-neighbor tab.
+local origin_by_view = setmetatable({}, { __mode = 'k' })
+local pending_origin
+
+function NVDiffview.record_origin()
+  pending_origin = {
+    tab = vim.api.nvim_get_current_tabpage(),
+    win = vim.api.nvim_get_current_win(),
+  }
+end
+
+local function view_for_tab(tabid)
   if not package.loaded['diffview.lib'] then
-    return false
+    return nil
   end
   local ok, dv = pcall(require, 'diffview.lib')
   if not ok or not dv.views then
-    return false
+    return nil
   end
   for _, view in ipairs(dv.views) do
     if view.tabpage == tabid then
-      return true
+      return view
     end
   end
-  return false
+  return nil
 end
 
-function NVDiffview.ensure_hidden()
-  local current_diff = dv_fn.current_diff()
-  if current_diff then
-    dv_fn.hide_current_diff()
-    return true
+function NVDiffview.is_diffview_tab(tabid)
+  return view_for_tab(tabid) ~= nil
+end
+
+function NVDiffview.ensure_hidden(tabid)
+  local view = tabid and view_for_tab(tabid) or dv_fn.current_diff()
+  if not view then
+    return false
   end
-  return false
+  if view.tabpage and vim.api.nvim_tabpage_is_valid(view.tabpage) and vim.api.nvim_get_current_tabpage() ~= view.tabpage then
+    vim.api.nvim_set_current_tabpage(view.tabpage)
+  end
+  dv_fn.hide_current_diff()
+  return not (view.tabpage and vim.api.nvim_tabpage_is_valid(view.tabpage))
 end
 
 -- Resolve the wrapper's single copied file on one side of the private
@@ -132,13 +151,20 @@ end
 -- Only user actions finish a dedicated difftool invocation. Session cleanup
 -- continues to use ensure_hidden(), which never exits the editor.
 function NVDiffview.close()
-  if not dv_fn.current_diff() then
+  local view = dv_fn.current_diff()
+  if not view then
     return false
   end
+  local tab = view.tabpage
   if NVEnv.startup.purpose == 'difftool' then
     NVQuit.save_and_quit()
-  else
-    dv_fn.hide_current_diff()
+    return true
+  end
+  dv_fn.hide_current_diff()
+  local still_open = tab ~= nil and vim.api.nvim_tabpage_is_valid(tab) and NVDiffview.is_diffview_tab(tab)
+  if still_open then
+    NVMessages.warn 'Diffview has unsaved stage changes (use :DiffviewClose! to force)'
+    return false
   end
   return true
 end
@@ -192,7 +218,6 @@ function NVDiffview.setup()
     is_temporary = true,
     is_match = NVDiffview.is_diffview_tab,
     close_hook = NVDiffview.ensure_hidden,
-    user_close_hook = NVDiffview.close,
   }
 end
 
@@ -217,7 +242,6 @@ return {
   cmd = {
     'DiffviewOpen',
     'DiffviewClose',
-    'DiffviewCloseAll',
     'DiffviewToggle',
     'DiffviewFileHistory',
     'DiffviewLog',
@@ -225,8 +249,6 @@ return {
     'DiffviewMergeFiles',
   },
   opts = function()
-    local actions = require 'diffview.actions'
-
     return {
       enhanced_diff_hl = true,
       show_help_hints = false,
@@ -242,27 +264,41 @@ return {
         -- stylua: ignore
         view = {
           { 'n', NVKeymaps.close, NVDiffview.close, { desc = 'Close Diffview' } },
+          { 'n', 'q', NVDiffview.close, { desc = 'Close Diffview' } },
+          { 'n', '<Esc>', NVDiffview.close, { desc = 'Close Diffview' } },
         },
 
         -- Conflict resolution keeps diffview's own defaults (<leader>co / ct /
-        -- cb / ca, [x ]x, dx); only the close key is ours.
-        -- file_panel: whole-file conflict resolution only
+        -- cb / ca, [x ]x, dx); close keys dismiss the whole view cleanly.
         -- stylua: ignore
         file_panel = {
-          -- The close key means "close the diff view" everywhere, in the panel
-          -- and in a diff window alike; the panel is not a separate surface.
           { 'n', NVKeymaps.close, NVDiffview.close, { desc = 'Close Diffview' } },
+          { 'n', 'q', NVDiffview.close, { desc = 'Close Diffview' } },
+          { 'n', '<Esc>', NVDiffview.close, { desc = 'Close Diffview' } },
         },
 
         -- stylua: ignore
         file_history_panel = {
           { 'n', NVKeymaps.close, NVDiffview.close, { desc = 'Close Diffview' } },
+          { 'n', 'q', NVDiffview.close, { desc = 'Close Diffview' } },
+          { 'n', '<Esc>', NVDiffview.close, { desc = 'Close Diffview' } },
         },
       },
 
-      -- ── hooks: tab renaming + diff2 highlighting ──────────────
+      -- ── hooks: tab restoration + diff chrome + cleanup ────────
       hooks = {
         view_opened = function(view)
+          if pending_origin then
+            origin_by_view[view] = pending_origin
+            pending_origin = nil
+          else
+            local prev_nr = vim.fn.tabpagenr '#'
+            local tabs = vim.api.nvim_list_tabpages()
+            local prev_tab = prev_nr > 0 and tabs[prev_nr] or nil
+            if prev_tab and prev_tab ~= view.tabpage and vim.api.nvim_tabpage_is_valid(prev_tab) then
+              origin_by_view[view] = { tab = prev_tab }
+            end
+          end
           -- Own the difftool copies for exactly the view opened by
           -- NVDiffview.open_difftool: this fires synchronously from
           -- view:open() before Diffview schedules the actual file reads.
@@ -292,9 +328,31 @@ return {
             difftool_dirs[view] = nil
             vim.fn.delete(dir, 'rf')
           end
+          -- Return to the originating tab/window instead of the right neighbor.
+          local origin = view and origin_by_view[view] or nil
+          if origin then
+            origin_by_view[view] = nil
+            vim.schedule(function()
+              if origin.tab and vim.api.nvim_tabpage_is_valid(origin.tab) and not NVTabs.is_temporary(origin.tab) then
+                pcall(vim.api.nvim_set_current_tabpage, origin.tab)
+                if origin.win and vim.api.nvim_win_is_valid(origin.win) and vim.api.nvim_win_get_tabpage(origin.win) == origin.tab then
+                  pcall(vim.api.nvim_set_current_win, origin.win)
+                end
+              end
+              if package.loaded['features.layout.data'] then
+                require('features.layout.data').refresh_git()
+              end
+            end)
+          elseif package.loaded['features.layout.data'] then
+            vim.schedule(function()
+              require('features.layout.data').refresh_git()
+            end)
+          end
         end,
         diff_buf_read = function(bufnr)
-          local view = dv_fn.current_diff()
+          local win = vim.fn.bufwinid(bufnr)
+          local tab = win ~= -1 and vim.api.nvim_win_get_tabpage(win) or nil
+          local view = (tab and view_for_tab(tab)) or dv_fn.current_diff()
           local historical = view ~= nil and difftool_dirs[view] ~= nil
           if not historical and view ~= nil and NVEnv.startup.purpose == 'difftool' then
             local ok, FileDiffView = pcall(function()
@@ -317,8 +375,18 @@ return {
             end
           end
         end,
-        diff_buf_win_enter = function(_bufnr, _winid, ctx)
-          if ctx.layout_name:match '^diff2' then
+        diff_buf_win_enter = function(_bufnr, winid, ctx)
+          -- Guarantee editor chrome in diff panes even when Diffview was
+          -- opened from a slot panel whose window had numbers/signs disabled.
+          if winid and vim.api.nvim_win_is_valid(winid) then
+            vim.wo[winid].number = true
+            vim.wo[winid].relativenumber = true
+            vim.wo[winid].signcolumn = 'yes'
+            vim.wo[winid].cursorline = true
+            vim.wo[winid].winbar = ''
+          end
+          local layout_name = ctx and ctx.layout_name or ''
+          if layout_name:match '^diff2' then
             if ctx.symbol == 'a' then
               vim.opt_local.winhl = table.concat({
                 'DiffAdd:DiffviewDiffDelete',
@@ -334,6 +402,8 @@ return {
                 'DiffDelete:DiffviewDiffFill',
               }, ',')
             end
+          else
+            vim.opt_local.winhl = ''
           end
         end,
       },
@@ -348,6 +418,7 @@ return {
         if NVTabs.is_temporary(vim.api.nvim_get_current_tabpage()) then
           return
         end
+        NVDiffview.record_origin()
         vim.cmd 'DiffviewFileHistory'
       end,
       desc = 'Git log (repository history)',
@@ -358,6 +429,7 @@ return {
         if NVTabs.is_temporary(vim.api.nvim_get_current_tabpage()) then
           return
         end
+        NVDiffview.record_origin()
         vim.cmd 'DiffviewOpen'
       end,
       desc = 'Git changes (diffview)',
@@ -368,6 +440,7 @@ return {
         if NVTabs.is_temporary(vim.api.nvim_get_current_tabpage()) then
           return
         end
+        NVDiffview.record_origin()
         vim.cmd 'DiffviewFileHistory %'
       end,
       desc = 'File history',
@@ -378,6 +451,7 @@ return {
         if NVTabs.is_temporary(vim.api.nvim_get_current_tabpage()) then
           return
         end
+        NVDiffview.record_origin()
         vim.cmd 'DiffviewFileHistory % --pin-local'
       end,
       desc = 'File history (pinned to working tree)',

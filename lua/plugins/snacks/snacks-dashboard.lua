@@ -19,19 +19,41 @@ function NVSnacksDashboard.is_loaded()
   return false
 end
 
+local function has_startup_file()
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_config(win).relative == '' then
+      local buf = vim.api.nvim_win_get_buf(win)
+      if vim.bo[buf].buftype == '' and vim.api.nvim_buf_get_name(buf) ~= '' then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function restore_editor_opts(win)
+  if not (win and vim.api.nvim_win_is_valid(win)) then
+    return
+  end
+  if NVSlots and NVSlots.editor_window then
+    NVSlots.editor_window(win)
+    return
+  end
+  vim.wo[win].number = true
+  vim.wo[win].relativenumber = true
+  vim.wo[win].signcolumn = 'yes'
+  vim.wo[win].cursorline = true
+end
+
 function NVSnacksDashboard.setup()
   NVClose.register('dashboard', function()
     return NVSnacksDashboard.is_active()
   end)
-  -- Full screen at startup; the layout applies when a file is opened.
-  -- Opened in VimEnter itself (not scheduled): Neovim draws the first frame
-  -- right after, so the dashboard is what appears, not the empty buffer.
+  -- Full screen at startup; opened in VimEnter itself (not scheduled) so the
+  -- first frame draws the dashboard directly without mutating window options
+  -- before exrc / startup files have a chance to open.
   if vim.v.vim_did_enter == 0 and NVSnacksDashboard.should_show() then
     local laststatus = vim.o.laststatus
-    vim.o.laststatus = 0
-    for opt, value in pairs { number = false, relativenumber = false, signcolumn = 'no', cursorline = false } do
-      vim.api.nvim_set_option_value(opt, value, { scope = 'local' })
-    end
     vim.api.nvim_create_autocmd('VimEnter', {
       once = true,
       callback = function()
@@ -50,15 +72,21 @@ function NVSnacksDashboard.setup()
           end,
         })
         if NVSnacksDashboard.open() and NVSnacksDashboard.is_active() then
+          local dash_win = vim.api.nvim_get_current_win()
+          vim.o.laststatus = 0
           vim.api.nvim_create_autocmd('BufWinLeave', {
             buffer = vim.api.nvim_get_current_buf(),
             once = true,
             callback = function()
               vim.o.laststatus = laststatus
+              vim.schedule(function()
+                restore_editor_opts(dash_win)
+              end)
             end,
           })
         else
           vim.o.laststatus = laststatus
+          restore_editor_opts(vim.api.nvim_get_current_win())
         end
       end,
     })
@@ -70,7 +98,7 @@ end
 ---@param force? boolean Bypass startup policy gate (e.g. restart from dashboard)
 ---@return boolean
 function NVSnacksDashboard.open(force)
-  if not force and (not NVSnacksDashboard.should_show() or vim.fn.argc() > 0) then
+  if not force and (not NVSnacksDashboard.should_show() or vim.fn.argc() > 0 or has_startup_file()) then
     return false
   end
   local ok, snacks = pcall(require, 'snacks')
@@ -81,7 +109,8 @@ function NVSnacksDashboard.open(force)
   if not win then
     return false
   end
-  return pcall(snacks.dashboard.open, { win = win })
+  local opened, dash = pcall(snacks.dashboard.open, { win = win })
+  return opened and dash ~= nil
 end
 
 return {

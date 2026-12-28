@@ -9,8 +9,8 @@
 ---@return string, boolean
 local function parser_for(ft)
   local lang = vim.treesitter.language.get_lang(ft) or ft
-  local ok = pcall(vim.treesitter.language.add, lang)
-  return lang, ok
+  local ok, added = pcall(vim.treesitter.language.add, lang)
+  return lang, ok and added == true
 end
 
 return {

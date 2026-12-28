@@ -52,9 +52,12 @@ local function sides_open()
   return true
 end
 
--- Applies on the first real file.
+-- Workspace does not auto-apply the layout on the first file; explicit open applies it.
 vim.cmd 'edit a.txt'
-wait(500)
+wait(400)
+add('default off=' .. tostring(not NVSlots.is_applied()))
+NVSlots.open()
+wait(300)
 add('applied=' .. tostring(NVSlots.is_applied()) .. ' sides=' .. tostring(sides_open()) .. ' bottom=' .. tostring(NVSlots.is_open 'bottom'))
 add('left narrower=' .. tostring(NVSlots.status().left.width < vim.o.columns / 4))
 add('left provider=' .. tostring(NVSlots.status().left.provider))
@@ -147,9 +150,10 @@ printf '%s\n' "$got"
 
 fail=0
 check() { if ! grep -qx -- "$1" <<<"$got"; then printf 'FAIL: missing %s\n' "$1"; fail=1; fi; }
+check 'default off=true'
 check 'applied=true sides=true bottom=false'
 check 'left narrower=true'
-check 'left provider=explorer'
+check 'left provider=empty'
 check 'focus off=true'
 check 'toggle stable=true'
 check 'hidden kept=true remembered=true'

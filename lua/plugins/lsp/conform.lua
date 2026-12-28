@@ -33,9 +33,6 @@ return {
         },
         formatters = {
           prettier = {
-            condition = function()
-              return true
-            end,
             require_cwd = false,
             prepend_args = {
               '--config',

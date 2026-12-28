@@ -53,11 +53,19 @@ local images = {} ---@type table<integer, { id: integer, w: integer, h: integer 
 local generations = {} ---@type table<integer, integer>
 local image_ok = nil ---@type boolean? terminal support, probed once
 
+local function has_ui_img()
+  return vim.ui ~= nil and type(vim.ui.img) == 'table'
+end
+
 ---@return boolean
 local function images_supported()
   if image_ok == nil then
-    local ok, supported = pcall(vim.ui.img._supported, { timeout = 300 })
-    image_ok = ok and supported == true
+    if not (has_ui_img() and type(vim.ui.img._supported) == 'function') then
+      image_ok = false
+    else
+      local ok, supported = pcall(vim.ui.img._supported, { timeout = 300 })
+      image_ok = ok and supported == true
+    end
   end
   return image_ok
 end
@@ -83,7 +91,9 @@ function NVPreview.clear_image(win)
   end
   local img = images[win]
   if img then
-    pcall(vim.ui.img.del, img.id)
+    if has_ui_img() and type(vim.ui.img.del) == 'function' then
+      pcall(vim.ui.img.del, img.id)
+    end
     images[win] = nil
   end
 end
@@ -118,6 +128,9 @@ local function place_image(win, zindex)
     w, h = math.floor(H * ratio), H
   end
   w, h = math.max(1, w), math.max(1, h)
+  if not (has_ui_img() and type(vim.ui.img.set) == 'function') then
+    return
+  end
   pcall(vim.ui.img.set, img.id, {
     row = row0 + border_off + 2,
     col = col0 + border_off + 1 + math.floor((W - w) / 2),
@@ -133,7 +146,7 @@ end
 ---@return boolean
 local function show_image_in(win, data, zindex)
   local pw, ph = png_size(data)
-  if not (pw and images_supported()) then
+  if not (pw and images_supported() and has_ui_img() and type(vim.ui.img.set) == 'function') then
     return false
   end
   NVPreview.clear_image(win)
@@ -201,6 +214,7 @@ local function set_buf_lines(buf, win, lines, ft, highlights)
   clear_render_markdown(buf)
   pcall(vim.treesitter.stop, buf)
   vim.api.nvim_buf_clear_namespace(buf, PREVIEW_NS, 0, -1)
+  vim.bo[buf].undolevels = -1
   vim.bo[buf].filetype = ''
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, clean)
@@ -210,6 +224,9 @@ local function set_buf_lines(buf, win, lines, ft, highlights)
     vim.wo[win].spell = false
     vim.wo[win].conceallevel = 2
     vim.wo[win].concealcursor = 'nvic'
+    vim.api.nvim_win_call(win, function()
+      pcall(vim.fn.winrestview, { topline = 1, lnum = 1, col = 0, leftcol = 0 })
+    end)
   end
   if highlights then
     for _, h in ipairs(highlights) do
@@ -218,13 +235,34 @@ local function set_buf_lines(buf, win, lines, ft, highlights)
   end
 end
 
-local function cache_key(path, st)
-  local mtime = st and st.mtime and st.mtime.sec or 0
-  local size = st and st.size or 0
-  return vim.fn.sha256(('%s:%d:%d'):format(path, mtime, size)):sub(1, 20)
+--- Clear a preview buffer cleanly (images, markdown extmarks, treesitter, scroll).
+function NVPreview.clear_buffer(buf, win, lines)
+  if win then
+    generations[win] = (generations[win] or 0) + 1
+    NVPreview.clear_image(win)
+  end
+  if buf and vim.api.nvim_buf_is_valid(buf) then
+    set_buf_lines(buf, win, lines or { '' }, 'text')
+  end
 end
 
-local function read_file_bytes(path)
+local function cache_key(path, st)
+  local sec = st and st.mtime and st.mtime.sec or 0
+  local nsec = st and st.mtime and st.mtime.nsec or 0
+  local size = st and st.size or 0
+  return vim.fn.sha256(('%s:%d.%d:%d'):format(path, sec, nsec, size)):sub(1, 20)
+end
+
+local MAX_IMAGE_BYTES = 25 * 1024 * 1024 -- 25 MiB guard against freezing on giant PNGs
+
+local function read_file_bytes(path, max_bytes)
+  local st = vim.uv.fs_stat(path)
+  if not st or st.type ~= 'file' then
+    return nil
+  end
+  if max_bytes and st.size and st.size > max_bytes then
+    return nil, 'too_large'
+  end
   local fd = io.open(path, 'rb')
   if not fd then
     return nil
@@ -429,8 +467,18 @@ function NVPreview.render_into(buf, win, path, opts)
   local gen = generations[win]
   NVPreview.clear_image(win)
 
+  local lst = vim.uv.fs_lstat(path)
   local st = vim.uv.fs_stat(path)
   if not st then
+    if lst and lst.type == 'link' then
+      local target = vim.uv.fs_readlink(path) or '?'
+      set_buf_lines(buf, win, {
+        '  Broken symlink',
+        '',
+        '  → ' .. target,
+      }, 'text')
+      return true
+    end
     set_buf_lines(buf, win, { '  (not found)' }, 'text')
     return false
   end
@@ -440,12 +488,25 @@ function NVPreview.render_into(buf, win, path, opts)
     return true
   end
 
+  if st.type ~= 'file' then
+    set_buf_lines(buf, win, {
+      ('  Special file (%s)'):format(st.type),
+      '',
+      '  ' .. vim.fn.fnamemodify(path, ':~:.'),
+    }, 'text')
+    return true
+  end
+
   local ext = (path:match '%.([^./]+)$' or ''):lower()
   local zindex = opts and opts.zindex
 
   -- 1. Direct PNG image
   if IMAGE_EXTS[ext] == 'png' then
-    local data = read_file_bytes(path)
+    local data, reason = read_file_bytes(path, MAX_IMAGE_BYTES)
+    if reason == 'too_large' then
+      set_buf_lines(buf, win, { ('  PNG · %s (too large to preview inline)'):format(format_bytes(st.size)) }, 'nvpreview_image')
+      return true
+    end
     if data then
       local shown = show_image_in(win, data, zindex)
       local pw, ph = png_size(data)
@@ -470,7 +531,7 @@ function NVPreview.render_into(buf, win, path, opts)
       if generations[win] ~= gen or not (valid(win) and vim.api.nvim_buf_is_valid(buf)) then
         return
       end
-      local data = read_file_bytes(cached_png)
+      local data = read_file_bytes(cached_png, MAX_IMAGE_BYTES)
       if not data then
         set_buf_lines(buf, win, { ('  %s · %s'):format(ext:upper(), format_bytes(st.size)) }, 'nvpreview_image')
         return
@@ -494,7 +555,7 @@ function NVPreview.render_into(buf, win, path, opts)
     local cmd = is_pdf
         and { 'pdftoppm', '-png', '-singlefile', '-f', '1', '-l', '1', '-scale-to', '1200', path, CACHE_DIR .. '/' .. key }
       or { 'magick', path .. '[0]', '-auto-orient', '-thumbnail', '1200x1200>', 'png:' .. cached_png }
-    vim.system(cmd, { text = true }, vim.schedule_wrap(function()
+    vim.system(cmd, { text = true, timeout = 8000 }, vim.schedule_wrap(function()
       display_cached()
     end))
     return true
@@ -504,8 +565,13 @@ function NVPreview.render_into(buf, win, path, opts)
   local acmd = archive_cmd(path)
   if acmd then
     set_buf_lines(buf, win, { ('  Reading archive (%s)…'):format(format_bytes(st.size)) }, 'nvpreview_dir')
-    vim.system(acmd, { text = true }, vim.schedule_wrap(function(res)
+    vim.system(acmd, { text = true, timeout = 5000 }, vim.schedule_wrap(function(res)
       if generations[win] ~= gen or not (valid(win) and vim.api.nvim_buf_is_valid(buf)) then
+        return
+      end
+      if res.code ~= 0 then
+        local msg = vim.trim((res.stderr or ''):gsub('%s+', ' '))
+        set_buf_lines(buf, win, { '  (archive unreadable)', msg ~= '' and ('  ' .. msg) or '' }, 'text')
         return
       end
       local out = vim.split(res.stdout or '', '\n', { plain = true })
@@ -532,18 +598,33 @@ function NVPreview.render_into(buf, win, path, opts)
     return true
   end
 
-  -- 5. Text / code
-  local ok, lines = pcall(vim.fn.readfile, path, '', MAX_LINES + 1)
-  if not ok or not lines then
-    set_buf_lines(buf, win, { '  (unreadable file)' }, 'text')
+  -- 5. Text / code (bounded byte read so giant single-line/minified files never hang Neovim)
+  local fd = io.open(path, 'rb')
+  if not fd then
+    set_buf_lines(buf, win, { '  (unreadable file — press gS to edit with sudo)' }, 'text')
     return false
   end
+  local chunk = fd:read(512 * 1024) or ''
+  local more_bytes = fd:read(1) ~= nil
+  fd:close()
+  local lines = vim.split(chunk, '\n', { plain = true })
+  local truncated = more_bytes or #lines > MAX_LINES
   if #lines > MAX_LINES then
-    lines[MAX_LINES + 1] = ('… truncated at %d lines (%s)'):format(MAX_LINES, format_bytes(st.size))
+    lines = { unpack(lines, 1, MAX_LINES) }
   end
-  local ft = vim.filetype.match { filename = path } or 'text'
+  for i, l in ipairs(lines) do
+    if #l > 2000 then
+      lines[i] = l:sub(1, 2000) .. ' …'
+    end
+  end
+  if truncated then
+    lines[#lines + 1] = ('… truncated (%s)'):format(format_bytes(st.size))
+  end
+  local ft = vim.filetype.match { filename = path, contents = lines } or 'text'
   set_buf_lines(buf, win, lines, ft)
-  pcall(vim.treesitter.start, buf)
+  if st.size <= 512 * 1024 then
+    pcall(vim.treesitter.start, buf)
+  end
   if ft == 'markdown' then
     render_markdown(buf, win)
   end
@@ -693,14 +774,19 @@ function NVPreview.from_cursor()
   if not NVPreview.enabled then
     return
   end
-  local entry, dir = require('features.layout.providers').explorer_entry()
+  local providers = require 'features.layout.providers'
+  if type(providers.explorer_entry) ~= 'function' then
+    NVPreview.hide()
+    return
+  end
+  local entry, dir = providers.explorer_entry()
   if not entry then
     NVPreview.hide()
     return
   end
   local path = entry.name
   if path:sub(1, 1) ~= '/' and dir then
-    path = dir .. '/' .. entry.name
+    path = vim.fs.joinpath(dir, entry.name)
   end
   NVPreview.show(path)
 end

@@ -225,30 +225,38 @@ local function redraw(view, i)
   end
 end
 
---- Redraw everything (after history loads or a toggle).
+--- Redraw everything (after history loads or a toggle) in O(n) with no stray blank line.
 local function redraw_all(view)
   if not vim.api.nvim_buf_is_valid(view.buf) then
     return
   end
   vim.api.nvim_buf_clear_namespace(view.buf, M.ns, 0, -1)
-  local head = {}
+  local all_lines, all_marks = {}, {}
   if view.cursor then
-    head[#head + 1] = '󰁝 earlier messages — <CR> to load'
+    all_lines[1] = '󰁝 earlier messages — <CR> to load'
+    all_marks[1] = { 0, 0, #all_lines[1], 'NvMuted' }
   end
-  view.header = #head
-  write(view, 0, -1, #head > 0 and head or { '' })
-  if #head > 0 then
-    vim.api.nvim_buf_set_extmark(view.buf, M.ns, 0, 0, { end_col = #head[1], hl_group = 'NvMuted' })
-  else
-    -- set_lines(0, -1, {''}) leaves one empty line; the first entry starts
-    -- with its own blank line, so drop this one.
-    view.header = 0
-    write(view, 0, -1, {})
-  end
+  view.header = #all_lines
   view.counts = {}
   for i = 1, #view.entries do
-    view.counts[i] = 0
-    redraw(view, i)
+    local start = #all_lines
+    local lines, marks = render_entry(view, view.entries[i], view.entries[i - 1])
+    view.counts[i] = #lines
+    for _, l in ipairs(lines) do
+      all_lines[#all_lines + 1] = l
+    end
+    for _, m in ipairs(marks) do
+      all_marks[#all_marks + 1] = { start + m[1], m[2], m[3], m[4] }
+    end
+    for _, p in ipairs(view.entries[i].parts or {}) do
+      if p.row then
+        p.line = start + p.row
+      end
+    end
+  end
+  write(view, 0, -1, #all_lines > 0 and all_lines or { '' })
+  for _, m in ipairs(all_marks) do
+    pcall(vim.api.nvim_buf_set_extmark, view.buf, M.ns, m[1], m[2], { end_col = m[3], hl_group = m[4] })
   end
 end
 

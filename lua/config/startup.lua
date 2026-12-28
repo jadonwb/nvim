@@ -44,6 +44,7 @@ function M.setup()
   local session = require 'editor.session'
   session.prepare_restart()
   local profile = require 'config.profile'
+  require('config.exrc').setup(profile)
   local layout, agent = profile.wants 'layout', profile.wants 'agent'
   require 'editor.quit'
   require 'editor.buffers'

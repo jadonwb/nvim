@@ -46,6 +46,34 @@ pcall(ui2_msg.msg_show, 'rpc_error', { { 0, 'RPC test failure', 0 } }, false, tr
 local last = NVNotify.store[#NVNotify.store]
 add('rpc_error captured=' .. tostring(#NVNotify.store == before + 2 and last and last.source == 'ui2.rpc_error' and last.title == 'RPC'))
 
+-- No empty-pattern key in ui2 targets (would hijack string ID prefix routing).
+add('no empty target key=' .. tostring(cfg.targets[''] == nil))
+
+-- FileChangedShell must hand non-deleted reasons (conflict/changed/mode/time)
+-- back to Neovim via v:fcs_choice = "ask" instead of silently swallowing them.
+local fcs_file = vim.fn.tempname() .. '.txt'
+vim.fn.writefile({ 'initial' }, fcs_file)
+vim.cmd('edit ' .. vim.fn.fnameescape(fcs_file))
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'local unsaved edit' })
+local fcs_choice_seen
+vim.api.nvim_create_autocmd('FileChangedShell', {
+  once = true,
+  callback = function()
+    fcs_choice_seen = vim.v.fcs_choice
+    -- Prevent headless checktime from blocking on interactive confirm prompt.
+    vim.v.fcs_choice = ''
+  end,
+})
+vim.fn.writefile({ 'external disk edit' }, fcs_file)
+local now = os.time() + 5
+vim.uv.fs_utime(fcs_file, now, now)
+vim.cmd 'checktime'
+add('fcs conflict asks=' .. tostring(fcs_choice_seen == 'ask'))
+vim.fn.delete(fcs_file)
+
+-- Confirm dialog helper pins dialog window with raised styling & border (not borderless at bottom).
+add('dialog pin helper=' .. tostring(type(NVDialogPin) == 'function'))
+
 io.write('\n' .. table.concat(out, '\n') .. '\n')
 LUA
 )
@@ -63,5 +91,8 @@ check 'cmdline pinned=true'
 check 'routine emsg suppressed=true'
 check 'search miss info=true'
 check 'rpc_error captured=true'
+check 'no empty target key=true'
+check 'fcs conflict asks=true'
+check 'dialog pin helper=true'
 
 [ "$fail" = 0 ] && echo 'ui2: pass' || { echo 'ui2: FAIL'; exit 1; }

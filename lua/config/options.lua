@@ -143,33 +143,13 @@ vim.o.hidden = true
 
 vim.o.errorbells = false
 
-vim.o.exrc = true
-vim.o.secure = true
-
 vim.g.markdown_recommended_style = 0
 
-vim.filetype.add {
-  extension = {
-    -- systemd unit files
-    service = 'systemd',
-    socket = 'systemd',
-    timer = 'systemd',
-    mount = 'systemd',
-    automount = 'systemd',
-    swap = 'systemd',
-    target = 'systemd',
-    path = 'systemd',
-    slice = 'systemd',
-    scope = 'systemd',
-    device = 'systemd',
-
-    -- Podman Quadlet files
-    container = 'systemd',
-    volume = 'systemd',
-    network = 'systemd',
-    kube = 'systemd',
-    pod = 'systemd',
-    build = 'systemd',
-    image = 'systemd',
-  },
-}
+local systemd_exts = {}
+for _, ext in ipairs {
+  'service', 'socket', 'timer', 'mount', 'automount', 'swap', 'target', 'path', 'slice', 'scope', 'device',
+  'container', 'volume', 'network', 'kube', 'pod', 'build', 'image',
+} do
+  systemd_exts[ext] = 'systemd'
+end
+vim.filetype.add { extension = systemd_exts }

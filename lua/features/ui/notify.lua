@@ -367,8 +367,8 @@ function NVNotify.open()
     if not e then
       return
     end
-    vim.fn.setreg('+', e.msg)
-    vim.fn.setreg('"', e.msg)
+    pcall(vim.fn.setreg, '+', e.msg)
+    pcall(vim.fn.setreg, '"', e.msg)
     vim.api.nvim_echo({ { 'Copied notification' } }, false, {})
   end
   local function map(lhs, fn, desc)

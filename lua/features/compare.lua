@@ -41,10 +41,14 @@ end
 
 --- New compare tab showing the current buffer; returns its window.
 local function open_tab()
-  local src = NVSlots and NVSlots.content_win and NVSlots.content_win() or vim.api.nvim_get_current_win()
+  local origin_tab = vim.api.nvim_get_current_tabpage()
+  local origin_win = vim.api.nvim_get_current_win()
+  local src = NVSlots and NVSlots.content_win and NVSlots.content_win() or origin_win
   local buf = vim.api.nvim_win_get_buf(src)
   vim.cmd 'tabnew'
   vim.t.nv_compare = true
+  vim.t.nv_compare_origin_tab = origin_tab
+  vim.t.nv_compare_origin_win = origin_win
   local scratch = vim.api.nvim_get_current_buf()
   vim.api.nvim_win_set_buf(0, buf)
   if vim.api.nvim_buf_is_valid(scratch) and scratch ~= buf then
@@ -52,19 +56,21 @@ local function open_tab()
   end
   local left = vim.api.nvim_get_current_win()
 
-  -- Closing either side ends the view.
+  -- Closing either side ends the view; also clean up augroup on external tabclose.
   local tab = vim.api.nvim_get_current_tabpage()
+  local grp = vim.api.nvim_create_augroup('NV compare ' .. tab, { clear = true })
   vim.api.nvim_create_autocmd('WinClosed', {
-    group = vim.api.nvim_create_augroup('NV compare ' .. tab, { clear = true }),
+    group = grp,
     callback = function()
       vim.schedule(function()
-        if
-          vim.api.nvim_tabpage_is_valid(tab)
-          and #vim.tbl_filter(function(w)
-              return vim.api.nvim_win_get_config(w).relative == ''
-            end, vim.api.nvim_tabpage_list_wins(tab))
-            < 2
-        then
+        if not vim.api.nvim_tabpage_is_valid(tab) then
+          pcall(vim.api.nvim_del_augroup_by_id, grp)
+          return
+        end
+        local normal_wins = vim.tbl_filter(function(w)
+          return vim.api.nvim_win_get_config(w).relative == ''
+        end, vim.api.nvim_tabpage_list_wins(tab))
+        if #normal_wins < 2 then
           NVCompare.close(tab)
         end
       end)
@@ -123,7 +129,7 @@ function NVCompare.man(page)
     return
   end
   open_tab()
-  vim.cmd('rightbelow vertical Man ' .. page)
+  vim.cmd('rightbelow vertical Man ' .. vim.fn.fnameescape(page))
   decorate()
 end
 
@@ -134,9 +140,25 @@ function NVCompare.close(tab)
   if not (vim.api.nvim_tabpage_is_valid(tab) and is_compare(tab)) then
     return false
   end
+  local origin_tab = vim.t[tab].nv_compare_origin_tab
+  local origin_win = vim.t[tab].nv_compare_origin_win
   pcall(vim.api.nvim_del_augroup_by_name, 'NV compare ' .. tab)
   vim.api.nvim_set_current_tabpage(tab)
-  pcall(vim.cmd, 'tabclose')
+  if #vim.api.nvim_list_tabpages() == 1 then
+    vim.t[tab].nv_compare = nil
+    vim.cmd 'only | enew'
+    return true
+  end
+  local ok = pcall(vim.cmd, 'tabclose')
+  if not ok then
+    return false
+  end
+  if origin_tab and vim.api.nvim_tabpage_is_valid(origin_tab) then
+    pcall(vim.api.nvim_set_current_tabpage, origin_tab)
+    if origin_win and vim.api.nvim_win_is_valid(origin_win) and vim.api.nvim_win_get_tabpage(origin_win) == origin_tab then
+      pcall(vim.api.nvim_set_current_win, origin_win)
+    end
+  end
   return true
 end
 
@@ -147,7 +169,6 @@ function NVCompare.setup()
       is_temporary = true,
       is_match = is_compare,
       close_hook = NVCompare.close,
-      user_close_hook = NVCompare.close,
     }
   end
   -- <M-w> in a compare view closes the view, not a buffer.

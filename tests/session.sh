@@ -54,7 +54,7 @@ check 'applied=true'
 grep -q 'bottom=quickfix' <<<"$got" || { echo 'FAIL: bottom provider not restored'; fail=1; }
 grep -q 'right_bottom=terminal' <<<"$got" || { echo 'FAIL: right_bottom provider not restored'; fail=1; }
 grep -q 'right_top=changes' <<<"$got" || { echo 'FAIL: default provider missing'; fail=1; }
-grep -q 'left=explorer' <<<"$got" || { echo 'FAIL: explorer not restored'; fail=1; }
+grep -q 'left=empty' <<<"$got" || { echo 'FAIL: left slot not restored'; fail=1; }
 
 # A layout with slots closed must restore with those slots still closed.
 nvim --headless   "+lua vim.cmd 'edit $repo/b.txt'"   "+lua vim.cmd 'NVLayout open'"   "+lua vim.cmd 'NVLayout slot bottom open'"   "+lua NVSlots.remove 'bottom'"   "+lua NVSlots.remove 'right_top'"   "+lua NVSlots.set_provider('right_bottom', 'quickfix')"   "+lua vim.fn.writefile({ 'saved=' .. tostring(NVSession.save()) }, '$tmp/save2.txt')"   +qa! 2>"$tmp/save2.err"
@@ -65,7 +65,7 @@ got2=$(cat "$tmp/restore2.txt" 2>/dev/null)
 printf 'restore 2:  %s\n' "$got2"
 grep -qx 'applied=true' <<<"$got2" || { echo 'FAIL: second restore not applied'; fail=1; }
 grep -q 'right_bottom=quickfix' <<<"$got2" || { echo 'FAIL: right_bottom provider not restored (2)'; fail=1; }
-grep -q 'left=explorer' <<<"$got2" || { echo 'FAIL: explorer not restored (2)'; fail=1; }
+grep -q 'left=empty' <<<"$got2" || { echo 'FAIL: left slot not restored (2)'; fail=1; }
 if grep -Eq '(^|,)bottom=' <<<"$got2"; then echo 'FAIL: closed bottom slot was reopened'; fail=1; fi
 if grep -Eq '(^|,)right_top=' <<<"$got2"; then echo 'FAIL: closed right_top slot was reopened'; fail=1; fi
 
@@ -87,7 +87,7 @@ got3=$(cat "$tmp/restore3.txt" 2>/dev/null)
 printf 'focus:      %s\n' "$got3"
 grep -qx 'off=true' <<<"$got3" || { echo 'FAIL: focus-mode session restored with the layout on'; fail=1; }
 grep -q 'on=true' <<<"$got3" || { echo 'FAIL: layout did not come back after restore'; fail=1; }
-grep -q 'left=explorer' <<<"$got3" || { echo 'FAIL: explorer missing after focus restore'; fail=1; }
+grep -q 'left=empty' <<<"$got3" || { echo 'FAIL: left slot missing after focus restore'; fail=1; }
 grep -q 'right_top=changes' <<<"$got3" || { echo 'FAIL: right_top missing after focus restore'; fail=1; }
 
 [ "$fail" = 0 ] && echo 'session: pass' || { echo 'session: FAIL'; exit 1; }

@@ -178,7 +178,7 @@ function fn.change_window_width(direction)
     NVMessages.error('Window Width Change: Unexpected direction: ' .. direction)
     return
   end
-  if NVSlots and NVSlots.resize_width then
+  if NVSlots and NVSlots.is_applied() and NVSlots.resize_width then
     NVSlots.resize_width(direction == 'up' and 2 or -2)
   else
     vim.cmd(direction == 'up' and 'vertical resize +2' or 'vertical resize -2')
@@ -214,12 +214,10 @@ end
 
 ---@return WinID[]
 function fn.get_normal_tab_windows()
-  -- Returns the current tab's windows (floats included) and never nil, so the
-  -- caller filters floats and sidepads from a consistent list result.
   local result = {}
 
   for _, winid in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-    if not NVWindows.is_window_floating(winid) then
+    if not NVWindows.is_window_floating(winid) and not (NVSlots and NVSlots.slot_of_win and NVSlots.slot_of_win(winid)) then
       table.insert(result, winid)
     end
   end

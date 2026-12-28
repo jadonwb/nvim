@@ -240,7 +240,7 @@ local function room()
 end
 
 local function render()
-  if not is_open() then
+  if not (is_open() and state.src_win and vim.api.nvim_win_is_valid(state.src_win)) then
     return
   end
   local src_w = vim.api.nvim_win_get_width(state.src_win)
@@ -258,11 +258,14 @@ local function render()
   end
 
   local gap = multi and (menu_w + 3) or 0
-  local width = math.min(draw_content(), math.max(MIN_WIDTH, src_w - gap - 4))
   local cwin = state.content.win
+  local prev_w = vim.api.nvim_win_get_width(cwin)
+  local width = math.min(draw_content(), math.max(MIN_WIDTH, src_w - gap - 4))
   vim.api.nvim_win_set_config(cwin, { relative = 'win', win = state.src_win, bufpos = state.anchor, row = 1, col = 0, width = width, height = 1 })
-  -- Again at the final width: separators are drawn to the window width.
-  draw_content()
+  -- Re-draw at the final width only when width actually changed.
+  if width ~= prev_w then
+    draw_content()
+  end
   local text_h = vim.api.nvim_win_text_height(cwin, {}).all
   local above, below, col0 = room()
   -- Long docs scroll instead of covering the code: at most 60% of the window.
@@ -443,7 +446,11 @@ function NVLspUi.open(sections)
   vim.api.nvim_create_autocmd('WinScrolled', {
     group = state.group,
     callback = function()
-      if not (is_open() and vim.api.nvim_win_is_valid(state.src_win)) then
+      if not (is_open() and state.src_win and vim.api.nvim_win_is_valid(state.src_win)) then
+        return
+      end
+      local ev_wins = vim.v.event or {}
+      if not ev_wins[tostring(state.src_win)] then
         return
       end
       local line = state.anchor[1] + 1
@@ -515,6 +522,9 @@ function NVLspUi.show_inspect()
   end
 end
 
+local SECTION_ORDER = { hover = 1, signature = 2, diagnostics = 3, hunk = 4, actions = 5 }
+local cursor_req_gen = 0
+
 --- K: hover, signature (only inside a call's arguments), diagnostics on the
 --- line, then code actions when the servers answer. A second K focuses.
 function NVLspUi.show_at_cursor()
@@ -524,7 +534,10 @@ function NVLspUi.show_at_cursor()
   local sections = S()
   local diags = sections.diagnostics()
   local hunk = sections.hunk()
-  if #vim.lsp.get_clients { bufnr = 0, method = 'textDocument/hover' } == 0 then
+  local req_buf = vim.api.nvim_get_current_buf()
+  local req_win = vim.api.nvim_get_current_win()
+  local req_row = vim.api.nvim_win_get_cursor(req_win)[1]
+  if #vim.lsp.get_clients { bufnr = req_buf, method = 'textDocument/hover' } == 0 then
     local out = {}
     out[#out + 1] = diags
     out[#out + 1] = hunk
@@ -536,12 +549,23 @@ function NVLspUi.show_at_cursor()
     return
   end
 
-  local want_sig = sections.in_arguments()
+  cursor_req_gen = cursor_req_gen + 1
+  local gen = cursor_req_gen
+  local has_sig = #vim.lsp.get_clients { bufnr = req_buf, method = 'textDocument/signatureHelp' } > 0
+  local want_sig = has_sig and sections.in_arguments()
   local pending, hover, sig = want_sig and 2 or 1, nil, nil
   local actions, opened = nil, false
+  local function same_pos()
+    return gen == cursor_req_gen
+      and vim.api.nvim_buf_is_valid(req_buf)
+      and vim.api.nvim_win_is_valid(req_win)
+      and vim.api.nvim_get_current_win() == req_win
+      and vim.api.nvim_get_current_buf() == req_buf
+      and vim.api.nvim_win_get_cursor(req_win)[1] == req_row
+  end
   local function finish()
     pending = pending - 1
-    if pending > 0 then
+    if pending > 0 or not same_pos() then
       return
     end
     -- Not ipairs: any of these may be nil.
@@ -550,8 +574,7 @@ function NVLspUi.show_at_cursor()
       out[#out + 1] = s
     end
     table.sort(out, function(a, b)
-      local order = { hover = 1, signature = 2, diagnostics = 3, hunk = 4, actions = 5 }
-      return (order[a.name] or 9) < (order[b.name] or 9)
+      return (SECTION_ORDER[a.name] or 9) < (SECTION_ORDER[b.name] or 9)
     end)
     if #out == 0 then
       return NVMessages.info 'No hover information'
@@ -571,7 +594,7 @@ function NVLspUi.show_at_cursor()
   end
   -- Actions do not hold the popup back: added when they arrive.
   sections.request_actions(function(a)
-    if not a then
+    if not a or not same_pos() then
       return
     end
     if opened then

@@ -68,7 +68,13 @@ function M.write()
       control_sessions = NVOpenCodeSessions.control_bound()
     end
   end
+  local cwd = vim.fn.getcwd()
   local sessions_key = table.concat(sessions, ',') .. '|' .. table.concat(control_sessions, ',')
+  local payload_key = table.concat({ server, cwd, profile, sessions_key }, '\0')
+  local now = os.time()
+  if payload_key == M._last_payload_key and M._last_write_time and (now - M._last_write_time) < 5 then
+    return
+  end
   if sessions_key ~= last_sessions_key then
     last_sessions_key = sessions_key
     local l = log()
@@ -76,16 +82,16 @@ function M.write()
       l.debug('registry bound sessions updated', {
         sessions = sessions,
         control_sessions = control_sessions,
-        cwd = vim.fn.getcwd(),
+        cwd = cwd,
       })
     end
   end
   local data = {
     server = server,
-    cwd = vim.fn.getcwd(),
+    cwd = cwd,
     pid = vim.fn.getpid(),
     profile = profile,
-    updated = os.time(),
+    updated = now,
     sessions = #sessions > 0 and sessions or vim.empty_dict(),
     control_sessions = #control_sessions > 0 and control_sessions or vim.empty_dict(),
   }
@@ -94,7 +100,10 @@ function M.write()
     vim.fn.mkdir(dir(), 'p')
     vim.fn.writefile({ vim.json.encode(data) }, file())
   end)
-  if not ok then
+  if ok then
+    M._last_payload_key = payload_key
+    M._last_write_time = now
+  else
     local l = log()
     if l then
       l.warn('registry write failed', { path = file(), err = tostring(err) })

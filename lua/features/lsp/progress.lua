@@ -22,8 +22,8 @@ local function percent_of(entry)
     return 100
   end
   local n, d = tostring(entry.message or ''):match '(%d+)%s*/%s*(%d+)'
-  if n and tonumber(d) > 1 then
-    return math.floor(tonumber(n) / tonumber(d) * 100)
+  if n and tonumber(d) >= 1 then
+    return math.max(0, math.min(100, math.floor(tonumber(n) / tonumber(d) * 100)))
   end
   return math.max(0, math.min(100, math.floor(entry.percent or 0)))
 end

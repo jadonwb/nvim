@@ -31,6 +31,9 @@ local message_filters = {
 }
 
 local function should_filter_message(kind, content, id)
+  if kind == 'confirm' then
+    return false
+  end
   if message_filters.kinds[kind] or message_filters.ids[id] then
     return true
   end
@@ -86,7 +89,6 @@ local function setup()
         search_cmd = 'msg',
         search_count = 'cmd',
         empty = 'msg',
-        [''] = 'msg',
       },
       dialog = { height = 0.5 },
       msg = { height = 0.3 },
@@ -125,18 +127,25 @@ local function setup()
         joined, level, title, source = search_miss, vim.log.levels.INFO, 'Search', 'ui2.search'
       end
       -- Errors and warnings become notifications (toast + centre) instead of
-      -- ui2's own message window; :messages still has them.
+      -- ui2's own message window; :messages still has them. When a prompt is
+      -- active, still pass through so ui2's dialog shows the prompt context.
       local ok = pcall(function()
         require('features.ui.notify').add(level, joined, {
           title = title,
           source = source,
         })
       end)
-      if ok then
+      if ok and not (ui2.cmd and ui2.cmd.prompt) then
         return
       end
     end
-    return orig_msg_show(kind, content, replace_last, history, append, id, trigger)
+    local res = orig_msg_show(kind, content, replace_last, history, append, id, trigger)
+    if kind == 'confirm' and ui2.cmd then
+      -- Ensure cmdline_hide clears and hides the dialog even when confirm
+      -- arrived via targets.confirm before cmdline_show set ui2.cmd.dialog.
+      ui2.cmd.dialog = true
+    end
+    return res
   end
 
   -- Filter the same messages when :messages or g< replays message history.
@@ -151,7 +160,9 @@ local function setup()
     return orig_msg_history_show(filtered, prev_cmd)
   end
 
-  -- wrap set_pos AFTER original: pin msg top-right, rounded on dialog/pager (pager position unchanged)
+  -- Wrap set_pos AFTER original: pin msg top-right, style & stack dialog
+  -- above the floating prompt so native confirm() questions stay attached to
+  -- their choice buttons, and keep pager clean.
   local orig_set_pos = messages.set_pos
   messages.set_pos = function(tgt, ...)
     local res = orig_set_pos(tgt, ...)
@@ -160,13 +171,7 @@ local function setup()
       local win = wins and wins.msg
       if win and vim.api.nvim_win_is_valid(win) then
         local ok, cfg = pcall(vim.api.nvim_win_get_config, win)
-        if ok and cfg then
-          -- Corner toast on the raised surface, at most half the screen
-          -- wide; long errors wrap instead of spanning the editor. The full
-          -- text is in the notification centre (<leader>,), where it can be
-          -- copied.
-          -- Same corner as the notification toasts: top-right of the
-          -- editing area, left of the right panels.
+        if ok and cfg and not cfg.hide then
           local row, col = 0, vim.o.columns
           local toast_offset = 0
           if NVNotify and NVNotify.anchor then
@@ -175,13 +180,15 @@ local function setup()
           if NVNotify and NVNotify.stack_height then
             toast_offset = NVNotify.stack_height()
           end
+          local width = math.min(cfg.width, math.floor(vim.o.columns * 0.5))
           cfg.relative = 'editor'
           cfg.anchor = 'NE'
           cfg.row = row + 1 + toast_offset
           cfg.col = col - 1
           cfg.border = 'solid'
-          cfg.width = math.min(cfg.width, math.floor(vim.o.columns * 0.5))
+          cfg.width = width
           pcall(vim.api.nvim_win_set_config, win, cfg)
+          messages.msg.width = width
           vim.wo[win].wrap = true
           vim.wo[win].winhighlight = 'Normal:NvRaised,FloatBorder:NvRaisedBorder,Search:None,IncSearch:None'
           local ok_h, th = pcall(vim.api.nvim_win_text_height, win, {})
@@ -191,15 +198,18 @@ local function setup()
         end
       end
     end
-    if not tgt or tgt == 'dialog' or tgt == 'pager' then
-      for _, t in ipairs { 'dialog', 'pager' } do
-        local win = wins and wins[t]
-        if win and vim.api.nvim_win_is_valid(win) then
-          local ok, cfg = pcall(vim.api.nvim_win_get_config, win)
-          if ok and cfg then
-            cfg.border = 'none'
-            pcall(vim.api.nvim_win_set_config, win, cfg)
-          end
+    if not tgt or tgt == 'dialog' then
+      if NVDialogPin and NVDialogPin() and ui2.cmd and ui2.cmd.level and ui2.cmd.level > 0 then
+        NVCmdlinePin()
+      end
+    end
+    if not tgt or tgt == 'pager' then
+      local win = wins and wins.pager
+      if win and vim.api.nvim_win_is_valid(win) then
+        local ok, cfg = pcall(vim.api.nvim_win_get_config, win)
+        if ok and cfg and not cfg.hide then
+          cfg.border = 'none'
+          pcall(vim.api.nvim_win_set_config, win, cfg)
         end
       end
     end
@@ -269,6 +279,53 @@ function NVCmdlinePos()
   return { r.row + height + 1, r.col + 2 + math.min(typed, r.width - 4) }
 end
 
+--- Pin ui2's dialog window as a raised modal panel at the prompt rectangle so
+--- confirm() questions sit directly above their choice buttons instead of
+--- hiding borderless at the bottom of the screen. Returns its height or nil.
+---@return integer?
+function NVDialogPin()
+  local ui2 = require 'vim._core.ui2'
+  local win = ui2.wins and ui2.wins.dialog
+  if not (win and vim.api.nvim_win_is_valid(win)) then
+    return nil
+  end
+  local ok_cfg, cfg = pcall(vim.api.nvim_win_get_config, win)
+  if not ok_cfg or not cfg or cfg.hide then
+    return nil
+  end
+  local buf = ui2.bufs and ui2.bufs.dialog
+  if buf and vim.api.nvim_buf_is_valid(buf) then
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    -- Strip leading blank line produced when show_msg appends into an empty dialog buffer.
+    if #lines > 1 and lines[1] == '' then
+      pcall(vim.api.nvim_buf_set_lines, buf, 0, 1, false, {})
+    end
+  end
+  local r = prompt_rect()
+  local width = math.max(24, r.width - 2)
+  local max_h = math.max(1, math.floor(vim.o.lines * 0.45))
+  vim.wo[win].wrap = true
+  vim.wo[win].linebreak = true
+  vim.wo[win].winhighlight = 'Normal:NvRaised,FloatBorder:NvRaisedBorder,FloatTitle:NvPopupTitle,Search:None,IncSearch:None'
+  pcall(vim.api.nvim_win_set_config, win, {
+    relative = 'editor',
+    anchor = 'NW',
+    row = r.row,
+    col = r.col,
+    width = width,
+    height = 1,
+    border = 'solid',
+    title = { { ' \u{f0026} Confirm ', 'NvPopupTitle' } },
+    title_pos = 'center',
+    zindex = 250,
+  })
+  local ok_h, th = pcall(vim.api.nvim_win_text_height, win, { max_height = max_h })
+  local height = math.max(1, math.min(ok_h and th.all or 1, max_h))
+  pcall(vim.api.nvim_win_set_config, win, { height = height })
+  pcall(vim.api.nvim_win_set_cursor, win, { 1, 0 })
+  return height
+end
+
 --- Move the ui2 cmd window to the floating prompt. Returns true when moved.
 function NVCmdlinePin()
   local ui2 = require 'vim._core.ui2'
@@ -276,18 +333,36 @@ function NVCmdlinePin()
   if not (cmd and vim.api.nvim_win_is_valid(cmd)) then
     return false
   end
+  local ok_cmd, cmd_cfg = pcall(vim.api.nvim_win_get_config, cmd)
+  if not ok_cmd or not cmd_cfg or cmd_cfg.hide then
+    return false
+  end
   local r = prompt_rect()
-  local title = KINDS[vim.fn.getcmdtype()] or ' \u{f0633} Cmdline '
+  local dialog_h = NVDialogPin()
+  local is_prompt = ui2.cmd and ui2.cmd.prompt == true
+  local cmdtype = vim.fn.getcmdtype()
+  local title = KINDS[cmdtype]
+  if not title then
+    if dialog_h then
+      title = ' \u{f0a7c} Choice '
+    elseif is_prompt then
+      title = ' \u{f0026} Confirm '
+    else
+      title = ' \u{f0633} Cmdline '
+    end
+  end
+  local row = dialog_h and math.min(r.row + dialog_h + 2, math.max(1, vim.o.lines - 4)) or r.row
   pcall(vim.api.nvim_win_set_config, cmd, {
     relative = 'editor',
-    row = r.row,
+    anchor = 'NW',
+    row = row,
     col = r.col,
-    width = r.width - 2,
+    width = math.max(24, r.width - 2),
     height = math.max(1, vim.api.nvim_win_get_height(cmd)),
     border = 'solid',
     title = { { title, 'NvPopupTitle' } },
     title_pos = 'center',
-    zindex = 250,
+    zindex = 251,
   })
   vim.wo[cmd].winhighlight = 'Normal:NvRaised,FloatBorder:NvRaisedBorder,FloatTitle:NvPopupTitle,Search:None,IncSearch:None'
   -- ui2 raises 'cmdheight' to fit the cmdline; floating, it needs no rows.
@@ -307,6 +382,27 @@ local function pin_cmdline()
   cmdline.__nv_pinned = true
   local orig_show = cmdline.cmdline_show
   cmdline.cmdline_show = function(...)
+    local args = { ... }
+    local level = args[6]
+    -- A new prompt starting while the previous prompt's scheduled
+    -- cmdline_hide cleanup is still pending: clear and hide the old dialog
+    -- first so ui2 replaces its text instead of appending a duplicate, and
+    -- NVDialogPin starts from a visible fresh window.
+    if (level or 0) > 0 and cmdline.level == 0 and cmdline.dialog then
+      local ui2 = require 'vim._core.ui2'
+      local dbuf = ui2.bufs and ui2.bufs.dialog
+      local dwin = ui2.wins and ui2.wins.dialog
+      if dbuf and vim.api.nvim_buf_is_valid(dbuf) then
+        pcall(vim.api.nvim_buf_set_lines, dbuf, 0, -1, false, {})
+      end
+      if dwin and vim.api.nvim_win_is_valid(dwin) then
+        local ok_cfg, cfg = pcall(vim.api.nvim_win_get_config, dwin)
+        if ok_cfg and cfg and not cfg.hide then
+          pcall(vim.api.nvim_win_set_config, dwin, { hide = true })
+        end
+      end
+      cmdline.dialog = false
+    end
     local result = orig_show(...)
     NVCmdlinePin()
     return result
@@ -334,16 +430,21 @@ local function fit_completion(on)
   end
 end
 
+local cmdline_active = false
 vim.api.nvim_create_autocmd('CmdlineEnter', {
   callback = function()
+    cmdline_active = true
     vim.schedule(function()
-      fit_completion(true)
+      if cmdline_active then
+        fit_completion(true)
+      end
     end)
   end,
 })
 
 vim.api.nvim_create_autocmd('CmdlineLeave', {
   callback = function()
+    cmdline_active = false
     fit_completion(false)
   end,
 })

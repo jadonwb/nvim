@@ -196,16 +196,32 @@ end
 --- Request signature help and hand the section to `cb`.
 ---@param cb fun(section: NVLspSection|nil)
 function M.request_signature(cb)
-  if #vim.lsp.get_clients { bufnr = 0 } == 0 then
+  local bufnr = vim.api.nvim_get_current_buf()
+  local win = vim.api.nvim_get_current_win()
+  if #vim.lsp.get_clients { bufnr = bufnr, method = 'textDocument/signatureHelp' } == 0 then
     return cb(nil)
   end
 
-  local bufnr = vim.api.nvim_get_current_buf()
+  local cursor = vim.api.nvim_win_get_cursor(win)
   local ft = vim.bo[bufnr].filetype
-  local params = vim.lsp.util.make_position_params(0, 'utf-16')
+  local params = vim.lsp.util.make_position_params(win, 'utf-16')
 
+  local done = false
   vim.lsp.buf_request(bufnr, 'textDocument/signatureHelp', params, function(_, result)
+    if done then
+      return
+    end
+    done = true
     vim.schedule(function()
+      if
+        not vim.api.nvim_buf_is_valid(bufnr)
+        or vim.api.nvim_get_current_buf() ~= bufnr
+        or not vim.api.nvim_win_is_valid(win)
+        or vim.api.nvim_get_current_win() ~= win
+        or vim.api.nvim_win_get_cursor(win)[1] ~= cursor[1]
+      then
+        return cb(nil)
+      end
       if not result or not result.signatures or #result.signatures == 0 then
         return cb(nil)
       end
@@ -252,7 +268,8 @@ function M.request_actions(cb)
   if #clients == 0 then
     return cb(nil)
   end
-  local lnum = vim.api.nvim_win_get_cursor(win)[1] - 1
+  local cursor = vim.api.nvim_win_get_cursor(win)
+  local lnum = cursor[1] - 1
   local diags = vim.diagnostic.get(buf, { lnum = lnum })
   vim.lsp.buf_request_all(buf, 'textDocument/codeAction', function(client)
     local params = vim.lsp.util.make_range_params(win, client.offset_encoding)
@@ -260,6 +277,14 @@ function M.request_actions(cb)
     return params
   end, function(results)
     vim.schedule(function()
+      if
+        not vim.api.nvim_buf_is_valid(buf)
+        or not vim.api.nvim_win_is_valid(win)
+        or vim.api.nvim_win_get_buf(win) ~= buf
+        or vim.api.nvim_win_get_cursor(win)[1] ~= cursor[1]
+      then
+        return cb(nil)
+      end
       local items, seen = {}, {}
       for _, res in pairs(results or {}) do
         for _, action in ipairs(res.result or {}) do

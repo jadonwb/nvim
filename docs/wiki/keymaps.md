@@ -201,7 +201,6 @@ typing; `K` / `gK` open it in normal mode).
 | Key | Action | Mode |
 | --- | --- | --- |
 | `fR` | Search and Replace in project | n |
-| `fe` | File explorer (toggle) | n |
 | `ff` | Find Files (fff) | n |
 | `fl` | Resume Last Picker | n |
 | `fr` | Search and Replace in current buffer | n |

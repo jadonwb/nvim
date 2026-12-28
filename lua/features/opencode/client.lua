@@ -172,7 +172,9 @@ local function raw_request(server, method, path, body, cb, opts)
       local l = log()
       if res.code ~= 0 then
         local msg = type(decoded) == 'table' and (decoded.message or (decoded.error and (decoded.error.message or decoded.error))) or nil
-        local err_text = ('%s %s: %s'):format(method, path, tostring(msg or vim.trim(res.stderr or '') or ('curl exit ' .. res.code)))
+        local stderr = vim.trim(res.stderr or '')
+        local detail = msg or (stderr ~= '' and stderr) or ('curl exit ' .. res.code)
+        local err_text = ('%s %s: %s'):format(method, path, tostring(detail))
         if l then
           l.warn('http error', { method = method, path = path, code = res.code, duration_ms = ms, err = err_text })
         end

@@ -7,7 +7,6 @@
 --   <leader>v  views     vl LSP · vg Git · vo OpenCode dashboards
 --   <leader>t  terminals tt pick · tn new · tb tf tc place/move · t] t[
 --   <leader>p  plugins   pl Lazy · pu update · pm Mason
---   <leader>fe           toggle the file explorer
 
 local M = {}
 
@@ -50,8 +49,7 @@ end
 function M.setup()
   -- Layout and panels. A panel toggle also brings back a hidden panel.
   map('<leader>li', 'Focus mode (toggle layout)', NVSlots.toggle)
-  map('<leader>le', 'Panel: explorer', panel 'left')
-  map('<leader>fe', 'File explorer (toggle)', panel 'left')
+  map('<leader>le', 'Panel: left', panel 'left')
   map('<leader>lc', 'Panel: changes', panel('right_top', 'changes'))
   map('<leader>lo', 'Panel: OpenCode', panel('right_mid', 'session'))
   map('<leader>ls', 'Panel: LSP', panel('right_bottom', 'lsp'))

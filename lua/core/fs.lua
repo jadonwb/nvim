@@ -7,9 +7,13 @@ local format = vim.fn.fnamemodify
 ---@return string
 function NVFS.display_path(loc)
   local abs = vim.fs.normalize(format(loc, ':p'))
-  local cwd = vim.fs.normalize(vim.fn.getcwd()):gsub('/+$', '')
-  if cwd == '' then
-    return abs:sub(1, 1) == '/' and abs:sub(2) or abs
+  local cwd = vim.fs.normalize(vim.fn.getcwd())
+  if cwd == '/' then
+    return abs
+  end
+  cwd = cwd:gsub('/+$', '')
+  if abs == cwd then
+    return '.'
   end
   if abs:sub(1, #cwd + 1) == cwd .. '/' then
     return abs:sub(#cwd + 2)
@@ -21,8 +25,11 @@ end
 ---@param fmt "absolute" | "relative" | "filename" | "filestem"
 ---@return string | nil
 function NVFS.format(loc, fmt)
+  if type(loc) ~= 'string' or loc == '' then
+    return nil
+  end
   if fmt == 'absolute' then
-    return loc
+    return vim.fs.normalize(format(loc, ':p'))
   elseif fmt == 'relative' then
     return format(loc, ':.')
   elseif fmt == 'filename' then
@@ -117,12 +124,19 @@ local function looks_binary(head)
   return (nuls / len) > 0.02 or (ctrl / len) > 0.10
 end
 
+local binary_cache = {}
+local binary_cache_size = 0
+
 --- True when `path` is a non-text document, media, archive, or binary file
 --- that should open externally instead of being loaded into a Neovim buffer.
 ---@param path string?
 ---@return boolean
 function NVFS.is_external_file(path)
   if type(path) ~= 'string' or path == '' then
+    return false
+  end
+  local st = vim.uv.fs_stat(path)
+  if st and st.type ~= 'file' then
     return false
   end
   local ext = (path:match '%.([^./\\]+)$' or ''):lower()
@@ -134,9 +148,13 @@ function NVFS.is_external_file(path)
       return true
     end
   end
-  local st = vim.uv.fs_stat(path)
-  if not st or st.type ~= 'file' or st.size == 0 then
+  if not st or st.size == 0 then
     return false
+  end
+  local key = ('%s:%d:%d:%d'):format(path, st.mtime and st.mtime.sec or 0, st.mtime and st.mtime.nsec or 0, st.size)
+  local cached = binary_cache[key]
+  if cached ~= nil then
+    return cached
   end
   local fd = io.open(path, 'rb')
   if not fd then
@@ -144,7 +162,14 @@ function NVFS.is_external_file(path)
   end
   local head = fd:read(4096) or ''
   fd:close()
-  return looks_binary(head)
+  local is_bin = looks_binary(head)
+  if binary_cache_size > 256 then
+    binary_cache = {}
+    binary_cache_size = 0
+  end
+  binary_cache[key] = is_bin
+  binary_cache_size = binary_cache_size + 1
+  return is_bin
 end
 
 --- Open `path` detached in the system's default application (`xdg-open`).
@@ -162,8 +187,8 @@ function NVFS.open_external(path)
       return true
     end
   end
-  local ok = pcall(vim.ui.open, abs)
-  if ok then
+  local ok, cmd, err = pcall(vim.ui.open, abs)
+  if ok and cmd ~= nil and not err then
     NVMessages.info('Opened externally: ' .. vim.fn.fnamemodify(abs, ':t'))
     return true
   end

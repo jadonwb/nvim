@@ -44,7 +44,7 @@ The workspace is a fixed grid of slots around the editing area:
 A launch without the layout (a transient pane, the OpenCode prompt, a host's
 editor) still opens `left` — empty, at the explorer's width — so the text does
 not start at the screen edge. `<M-i>` / `<leader>li` hides and shows it, the
-same as focus mode; `<leader>le` / `<leader>fe` do the same for this column. Any
+same as focus mode; `<leader>le` does the same for this column. Any
 other panel can be opened on demand and behaves as usual.
 
 `gutter` in `config/profile.lua` is what enables this. Nothing about the column
@@ -67,7 +67,7 @@ Leader groups for the editor's own UI live in `features/layout/keymaps.lua`;
 | Key                                    | Action                                                                                                                                                  |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `<M-i>` / `<leader>li`                 | Focus mode: hide / restore the layout (hidden panels stay hidden)                                                                                       |
-| `<leader>le` `lc` `lo` `ls` `lb`       | Toggle explorer, Changes, OpenCode, LSP, or bottom. Changes, OpenCode, and LSP follow their views after a swap. `<leader>fe` also toggles the explorer. |
+| `<leader>le` `lc` `lo` `ls` `lb`       | Toggle explorer, Changes, OpenCode, LSP, or bottom. Changes, OpenCode, and LSP follow their views after a swap. |
 | `<M-w>` in a panel                     | Hide that panel                                                                                                                                         |
 | `<A-0>` / `<A-=>` / `<leader>l0`       | Restore default sizes                                                                                                                                   |
 | `<M-S-arrows>` in a panel              | Swap the panel's contents with the neighbouring panel (layout unchanged); `<leader>lw` / `<M-Tab>` swap with a picked one                               |

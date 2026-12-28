@@ -32,14 +32,18 @@ vim.api.nvim_create_autocmd('BufReadPost', {
       return
     end
     vim.b[buf].nv_last_loc = true
+    local win = vim.fn.bufwinid(buf)
+    if win == -1 then
+      return
+    end
     local mark = vim.api.nvim_buf_get_mark(buf, '"')
     if mark[1] > 0 and mark[1] <= vim.api.nvim_buf_line_count(buf) then
-      pcall(vim.api.nvim_win_set_cursor, 0, mark)
+      pcall(vim.api.nvim_win_set_cursor, win, mark)
     end
   end,
 })
 
--- Read-only scratch filetypes close with q.
+-- Read-only scratch filetypes close with q (quickfix and grug-far own their own q maps).
 vim.api.nvim_create_autocmd('FileType', {
   group = vim.api.nvim_create_augroup('NV close_with_q', { clear = true }),
   pattern = {
@@ -47,9 +51,7 @@ vim.api.nvim_create_autocmd('FileType', {
     'checkhealth',
     'dbout',
     'gitsigns-blame',
-    'grug-far',
     'lspinfo',
-    'qf',
     'startuptime',
     'tsplayground',
   },

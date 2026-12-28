@@ -5,8 +5,6 @@ NVClose.priority = {
   'diffview',
   'compare',
   'opencode_prompt',
-  'lsp_popup',
-  'lsp_signature',
   'nvlazy',
   'dashboard',
   'mason',
@@ -39,7 +37,9 @@ local warned = {}
 function NVClose.register(name, fn)
   NVClose._handlers[name] = fn
   if not priority_index[name] then
-    table.insert(NVClose._extra, name)
+    if not vim.tbl_contains(NVClose._extra, name) then
+      table.insert(NVClose._extra, name)
+    end
     if not warned[name] then
       warned[name] = true
       NVMessages.warn('NVClose: "' .. name .. '" is not in NVClose.priority')

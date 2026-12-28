@@ -78,6 +78,23 @@ function NVHelp.setup()
   NVHelp.autocmds()
 end
 
+local DOC_OPTS = { number = false, relativenumber = false, signcolumn = 'no', foldcolumn = '0', statuscolumn = '' }
+
+local function restore_doc_chrome(win)
+  if not (win and vim.api.nvim_win_is_valid(win) and vim.w[win].nv_doc_bar) then
+    return
+  end
+  local saved = vim.w[win].nv_doc_opts
+  vim.w[win].nv_doc_bar = nil
+  vim.w[win].nv_doc_opts = nil
+  pcall(vim.api.nvim_set_option_value, 'winbar', '', { win = win })
+  if type(saved) == 'table' then
+    for opt, value in pairs(saved) do
+      pcall(vim.api.nvim_set_option_value, opt, value, { scope = 'local', win = win })
+    end
+  end
+end
+
 --- The doc window's top strip: page name, then the reading keys right-aligned
 --- (same style as the bottom panel's tab strip). Line numbers off.
 local function doc_chrome(win, buf)
@@ -91,8 +108,18 @@ local function doc_chrome(win, buf)
       hints = { { 'q', 'close' }, { 'K', 'follow' }, { 'C-o', 'back' }, { 'gO', 'contents' } },
     })
   end
+  if not vim.w[win].nv_doc_bar then
+    local saved = {}
+    for opt in pairs(DOC_OPTS) do
+      local ok, val = pcall(vim.api.nvim_get_option_value, opt, { scope = 'local', win = win })
+      if ok then
+        saved[opt] = val
+      end
+    end
+    vim.w[win].nv_doc_opts = saved
+  end
   vim.w[win].nv_doc_bar = true
-  for opt, value in pairs { number = false, relativenumber = false, signcolumn = 'no', foldcolumn = '0', statuscolumn = '' } do
+  for opt, value in pairs(DOC_OPTS) do
     pcall(vim.api.nvim_set_option_value, opt, value, { scope = 'local', win = win })
   end
 end
@@ -100,19 +127,15 @@ end
 function NVHelp.autocmds()
   local group = vim.api.nvim_create_augroup('NVHelpPanel', { clear = true })
 
-  -- A doc pane sets a winbar; clear it when the window moves on so the label
-  -- does not stick to the next file.
+  -- A doc pane sets a winbar and strips gutters; restore them when the window moves on.
   vim.api.nvim_create_autocmd('BufWinLeave', {
     group = group,
     callback = function(ev)
       if not NVHelp.is_help(ev.buf) then
         return
       end
-      local win = vim.api.nvim_get_current_win()
-      if vim.w[win].nv_doc_bar then
-        vim.w[win].nv_doc_bar = nil
-        pcall(vim.api.nvim_set_option_value, 'winbar', '', { win = win })
-      end
+      local win = ev.win or vim.api.nvim_get_current_win()
+      restore_doc_chrome(win)
     end,
   })
 
@@ -154,15 +177,15 @@ function NVHelp.autocmds()
         vim.api.nvim_set_current_win(win)
         doc_chrome(win, ev.buf)
         local function back()
-          if not vim.api.nvim_win_is_valid(win) then
+          local cur = vim.api.nvim_get_current_win()
+          if not vim.api.nvim_win_is_valid(cur) then
             return
           end
-          pcall(vim.api.nvim_set_option_value, 'winbar', '', { win = win })
-          vim.w[win].nv_doc_bar = nil
-          local previous = vim.w[win].nvhelp_previous
-          vim.w[win].nvhelp_previous = nil
+          restore_doc_chrome(cur)
+          local previous = vim.w[cur].nvhelp_previous
+          vim.w[cur].nvhelp_previous = nil
           if previous and previous ~= ev.buf and vim.api.nvim_buf_is_valid(previous) then
-            vim.api.nvim_win_set_buf(win, previous)
+            vim.api.nvim_win_set_buf(cur, previous)
           else
             pcall(vim.cmd, 'bprevious')
           end

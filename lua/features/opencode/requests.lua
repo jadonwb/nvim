@@ -145,6 +145,7 @@ function M.review_edit(req)
     pcall(vim.api.nvim_buf_delete, scratch, { force = true })
   end
   local ok = pcall(vim.cmd, 'silent vert diffpatch ' .. vim.fn.fnameescape(patch))
+  pcall(vim.uv.fs_unlink, patch)
   if not ok then
     pcall(vim.cmd, 'tabclose')
     return false
@@ -153,8 +154,14 @@ function M.review_edit(req)
   vim.bo.bufhidden = 'wipe'
   vim.bo.modified = false
   local file_buf = vim.fn.bufnr(path)
+  local finished = false
   local function finish(reply)
+    if finished then
+      return
+    end
+    finished = true
     open[req.id] = nil
+    pcall(vim.uv.fs_unlink, patch)
     if vim.api.nvim_tabpage_is_valid(tab) then
       vim.api.nvim_set_current_tabpage(tab)
       pcall(vim.cmd, 'diffoff!')
@@ -170,6 +177,14 @@ function M.review_edit(req)
       C.reply_permission(req.sessionID, req.id, reply, nil)
     end
   end
+  vim.api.nvim_create_autocmd('TabClosed', {
+    callback = function()
+      if not vim.api.nvim_tabpage_is_valid(tab) then
+        finish(nil)
+        return true
+      end
+    end,
+  })
   local bar = ('%%#NvTabStrip# %%#NvTitle#Edit %s %%=%%#NvKey# da %%#NvMuted# accept  %%#NvKey# dr %%#NvMuted# reject  %%#NvKey# q %%#NvMuted# later '):format(
     (vim.fn.fnamemodify(path, ':~:.'):gsub('%%', '%%%%'))
   )

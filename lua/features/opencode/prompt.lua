@@ -95,6 +95,7 @@ local function ensure_buf()
       hint_id = nil
     end
   end
+  vim.b[buf].nv_sync_hint = sync_hint
   vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'BufEnter' }, {
     buffer = buf,
     callback = sync_hint,
@@ -189,6 +190,9 @@ function M.set_draft(what, opts)
   pcall(function()
     require('features.opencode.context').decorate(buf)
   end)
+  if type(vim.b[buf].nv_sync_hint) == 'function' then
+    pcall(vim.b[buf].nv_sync_hint)
+  end
   if valid_win(state.win) then
     local last_row = vim.api.nvim_buf_line_count(buf)
     local last_line = vim.api.nvim_buf_get_lines(buf, last_row - 1, last_row, false)[1] or ''

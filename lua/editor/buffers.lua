@@ -137,11 +137,13 @@ function NVBuffers.autocmds()
   vim.api.nvim_create_autocmd('FileChangedShell', {
     group = ext_group,
     callback = function(ev)
-      if vim.v.fcs_reason ~= 'deleted' then
-        return
-      end
+      local reason = vim.v.fcs_reason
       local buf = ev.buf
-      if not NVBuffers.is_managed(buf) then
+      if reason ~= 'deleted' or not NVBuffers.is_managed(buf) then
+        -- Any FileChangedShell autocmd suppresses native warnings unless
+        -- fcs_choice is explicit; hand non-deleted (conflict/changed/mode/time)
+        -- and unmanaged buffers back to Neovim's W11/W12/W16/E211 handling.
+        vim.v.fcs_choice = 'ask'
         return
       end
       -- Suppress Neovim's E211 error/prompt; handle cleanup below.
@@ -289,10 +291,11 @@ function NVBuffers.delete_buf(buf, win, on_closed)
   local file_exists = buf_info.name ~= '' and vim.fn.filereadable(buf_info.name) == 1
 
   -- Hidden buffer (no editing window shows it): skip all window handling and
-  -- just delete in place.
+  -- just delete in place. Never silently force-delete a modified buffer.
   if win == nil then
     reset_picker_preview(buf)
-    vim.api.nvim_buf_delete(buf, { force = not file_exists })
+    local force = (not file_exists) and not vim.bo[buf].modified
+    pcall(vim.api.nvim_buf_delete, buf, { force = force })
     if on_closed then
       on_closed(not vim.api.nvim_buf_is_valid(buf) or not vim.bo[buf].buflisted)
     end

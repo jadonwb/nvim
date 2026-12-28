@@ -143,6 +143,13 @@ local visual_range = M.visual_range
 
 --- The buffer references point at: the editing area's, even from a panel.
 local function source_buf()
+  local win = vim.api.nvim_get_current_win()
+  if NVSlots and NVSlots.slot_of_win and NVSlots.slot_of_win(win) then
+    local content = NVSlots.content_win and NVSlots.content_win()
+    if content and vim.api.nvim_win_is_valid(content) then
+      return vim.api.nvim_win_get_buf(content)
+    end
+  end
   return vim.api.nvim_get_current_buf()
 end
 
@@ -224,7 +231,7 @@ function M.tokens(text, skills)
   -- sentence mark is not part of them.
   local init = 1
   while true do
-    local s, e, path = text:find('@([%w%._%-/~][^%s]*)', init)
+    local s, e, path = text:find('@([%w%._%-/~\\][^%s]*)', init)
     if not s then
       break
     end
@@ -347,27 +354,35 @@ M.known = nil
 
 function M.load_known(cb)
   local C = require 'features.opencode.client'
-  local known, left = { skills = {}, commands = {}, skill_list = {}, command_list = {} }, 2
+  local known, left, any_ok = { skills = {}, commands = {}, skill_list = {}, command_list = {} }, 2, false
   local function done()
     left = left - 1
     if left == 0 then
-      M.known = known
+      if any_ok then
+        M.known = known
+      end
       if cb then
         cb(known)
       end
     end
   end
-  C.request('GET', '/api/skill', nil, function(_, data)
-    for _, s in ipairs(type(data) == 'table' and data or {}) do
-      known.skills[s.id] = true
-      known.skill_list[#known.skill_list + 1] = s
+  C.request('GET', '/api/skill', nil, function(err, data)
+    if not err and type(data) == 'table' then
+      any_ok = true
+      for _, s in ipairs(data) do
+        known.skills[s.id] = true
+        known.skill_list[#known.skill_list + 1] = s
+      end
     end
     done()
   end)
-  C.request('GET', '/api/command', nil, function(_, data)
-    for _, c in ipairs(type(data) == 'table' and data or {}) do
-      known.commands[c.name] = true
-      known.command_list[#known.command_list + 1] = c
+  C.request('GET', '/api/command', nil, function(err, data)
+    if not err and type(data) == 'table' then
+      any_ok = true
+      for _, c in ipairs(data) do
+        known.commands[c.name] = true
+        known.command_list[#known.command_list + 1] = c
+      end
     end
     done()
   end)

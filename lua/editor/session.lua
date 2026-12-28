@@ -293,8 +293,9 @@ local function restore_ui(data)
   vim.api.nvim_exec_autocmds('BufEnter', { buffer = 0, modeline = false })
   vim.api.nvim_exec_autocmds('BufWinEnter', { buffer = 0, modeline = false })
 
+  local profile = require 'config.profile'
   local layout = data and data.layout
-  if layout and require('config.profile').wants 'layout' then
+  if layout and profile.wants 'layout' then
     if layout.focus and NVSlots.restore_focus then
       NVSlots.restore_focus(layout)
       return
@@ -311,8 +312,10 @@ local function restore_ui(data)
       return
     end
   end
-  NVSlots.open()
-  NVSlots.enforce()
+  if profile.wants 'gutter' and not profile.wants 'layout' and NVSlots and NVSlots.open then
+    NVSlots.open()
+    NVSlots.enforce()
+  end
 end
 
 local function load_snapshot(file, restart)

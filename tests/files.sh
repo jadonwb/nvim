@@ -28,10 +28,14 @@ local function wait(ms) vim.wait(ms or 300) end
 vim.cmd 'edit alpha.txt'
 wait(600)
 
--- 1. nvim-tree in left slot
+-- 1. Left slot stays available without nvim-tree; layout is opt-in by default.
+add('layout default off=' .. tostring(not NVSlots.is_applied()))
+NVSlots.open()
+wait(200)
 local left_win = NVSlots.win 'left'
-local left_ft = left_win and vim.bo[vim.api.nvim_win_get_buf(left_win)].filetype or ''
-add('tree slot=' .. tostring(left_ft == 'NvimTree'))
+add('left slot empty=' .. tostring(left_win ~= nil and NVSlots.provider_of 'left' == 'empty'))
+NVSlots.close()
+wait(100)
 
 -- 2. Shared preview renderer (directory, binary)
 local pbuf = vim.api.nvim_create_buf(false, true)
@@ -177,6 +181,54 @@ NVMiller.toggle()
 wait(400)
 local after_reset_dir = canola.get_current_dir(vim.api.nvim_get_current_buf()) or ''
 add('miller close resets to content dir=' .. tostring(after_reset_dir:match '/sub/deep/?$' ~= nil))
+-- Extra Miller & Dialogs regressions:
+-- `..` cannot be marked; history H/L works; path completion works; shortcut aliases work; sudo rejects `/`.
+NVMiller.open(vim.fn.getcwd() .. '/sub')
+wait(400)
+-- Navigate into deep, then H (back) and L (forward)
+vim.cmd('normal! gg')
+NVMiller.open(vim.fn.getcwd() .. '/sub/deep')
+wait(400)
+local at_deep = canola.get_current_dir(vim.api.nvim_get_current_buf()) or ''
+vim.api.nvim_feedkeys('H', 'x', false)
+wait(400)
+local after_back = canola.get_current_dir(vim.api.nvim_get_current_buf()) or ''
+vim.api.nvim_feedkeys('L', 'x', false)
+wait(400)
+local after_fwd = canola.get_current_dir(vim.api.nvim_get_current_buf()) or ''
+add('miller history=' .. tostring(at_deep:match '/sub/deep/?$' ~= nil and after_back:match '/sub/?$' ~= nil and after_fwd:match '/sub/deep/?$' ~= nil))
+
+-- Path completion for NVDialogs.input
+local _, matches = NVDialogs.complete_input('dir', 's', 1, vim.fn.getcwd())
+add('dialog completion=' .. tostring(vim.tbl_contains(matches, 'sub/')))
+
+-- Shortcut alias test in NVDialogs.select (both `y` and `a` map to `Apply`)
+local alias_choice
+NVDialogs.select({
+  title = 'Alias test',
+  options = { 'Apply', 'Cancel' },
+  shortcuts = { y = 'Apply', a = 'Apply', n = 'Cancel', c = 'Cancel' },
+}, function(c) alias_choice = c end)
+vim.api.nvim_feedkeys('a', 'x', false)
+wait(150)
+add('dialog alias=' .. tostring(alias_choice == 'Apply'))
+
+-- Preview handles broken symlinks cleanly
+vim.uv.fs_symlink('/nonexistent/nv-broken-target', vim.fn.getcwd() .. '/broken_link')
+local bbuf = vim.api.nvim_create_buf(false, true)
+NVPreview.render_into(bbuf, vim.api.nvim_get_current_win(), vim.fn.getcwd() .. '/broken_link')
+local broken_text = table.concat(vim.api.nvim_buf_get_lines(bbuf, 0, -1, false), '\n')
+add('preview broken link=' .. tostring(broken_text:find('Broken symlink', 1, true) ~= nil))
+
+-- Sudo helper refuses destructive ops on `/`
+local sudo = require 'features.files.sudo'
+local sudo_refused = false
+sudo.remove({ '/' }, function(ok, res)
+  sudo_refused = (not ok) and (res.stderr or ''):find('Refusing', 1, true) ~= nil
+end)
+wait(100)
+add('sudo refuses root=' .. tostring(sudo_refused))
+
 NVMiller.close(nil, { reset = true })
 wait(200)
 
@@ -190,7 +242,8 @@ printf '%s\n' "$got"
 
 fail=0
 check() { if ! grep -qx -- "$1" <<<"$got"; then printf 'FAIL: missing %s\n' "$1"; fail=1; fi; }
-check 'tree slot=true'
+check 'layout default off=true'
+check 'left slot empty=true'
 check 'preview dir=true'
 check 'preview bin=true'
 check 'preview pdf safe=true'
@@ -217,5 +270,10 @@ check 'miller delete nonempty dir=true'
 check 'miller closed=true'
 check 'miller reopened=true'
 check 'miller close resets to content dir=true'
+check 'miller history=true'
+check 'dialog completion=true'
+check 'dialog alias=true'
+check 'preview broken link=true'
+check 'sudo refuses root=true'
 
 [ "$fail" = 0 ] && echo 'files: pass' || { echo 'files: FAIL'; exit 1; }

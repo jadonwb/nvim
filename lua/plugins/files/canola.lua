@@ -15,7 +15,8 @@ return {
     vim.g.canola = {
       default_file_explorer = false,
       save = false,
-      delete = { wipe = false, recursive = true },
+      watch = true,
+      delete = { wipe = true, recursive = true },
       keymaps = {
         ['<C-h>'] = false,
         ['<C-j>'] = false,
@@ -25,12 +26,27 @@ return {
         ['<C-t>'] = false,
         ['<C-p>'] = false,
         ['<C-c>'] = false,
+        ['<CR>'] = false,
+        ['-'] = false,
+        ['_'] = false,
+        ['`'] = false,
+        ['g~'] = false,
+        ['gs'] = false,
+        ['gx'] = false,
+        ['gy'] = false,
+        ['g.'] = false,
+        ['g?'] = false,
         ['q'] = false,
       },
       hidden = {
         enabled = true,
         patterns = { '^%.' },
-        always = {},
+        -- Miller has its own parent column; never render Canola's `../` row.
+        always = { '^%.%.$' },
+      },
+      win = {
+        -- Reserve the left bar for Miller selection/staging blocks.
+        signcolumn = 'yes:1',
       },
     }
   end,

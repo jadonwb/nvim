@@ -10,6 +10,13 @@ local M = {}
 local P = require 'features.ui.panel'
 local data = require 'features.layout.data'
 
+local function row_key(payload)
+  if type(payload) == 'table' then
+    return payload.key or payload.path or payload.id
+  end
+  return payload
+end
+
 --- Common panel setup: buffer, keys, row actions. `rows[i]` is the action
 --- payload for line i (or nil for decoration lines).
 ---@param win WinID
@@ -20,12 +27,39 @@ local data = require 'features.layout.data'
 ---@param on_open? fun(payload: any)
 local function show(win, slot, provider, lines, rows, on_open)
   local buf = P.buffer(win, slot, provider)
+  local prev_key, prev_view
+  if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf then
+    vim.api.nvim_win_call(win, function()
+      prev_view = vim.fn.winsaveview()
+      local old_rows = vim.b[buf].nv_rows or {}
+      prev_key = row_key(old_rows[prev_view.lnum])
+    end)
+  end
+
   P.draw(buf, lines)
   vim.b[buf].nv_rows = rows
   -- The <CR> handler is looked up per press, so a provider can change it.
   M.on_open = M.on_open or {}
   M.on_open[buf] = on_open
   vim.wo[win].cursorline = next(rows) ~= nil
+
+  if prev_view and vim.api.nvim_win_is_valid(win) then
+    local target_line
+    if prev_key ~= nil then
+      for lnum, payload in pairs(rows) do
+        if row_key(payload) == prev_key then
+          target_line = lnum
+          break
+        end
+      end
+    end
+    local max_line = math.max(1, #lines)
+    prev_view.lnum = math.min(target_line or prev_view.lnum, max_line)
+    prev_view.col = 0
+    vim.api.nvim_win_call(win, function()
+      pcall(vim.fn.winrestview, prev_view)
+    end)
+  end
 
   if not vim.b[buf].nv_keys then
     vim.b[buf].nv_keys = true
@@ -36,11 +70,23 @@ local function show(win, slot, provider, lines, rows, on_open)
       require('features.ui.dashboards').open(provider)
     end, 'Expand panel')
     map('R', function()
-      data.refresh_git()
-      data.emit(provider)
+      if provider == 'changes' then
+        data.watch_git()
+        data.refresh_git()
+      elseif provider == 'session' then
+        data.refresh_opencode()
+      elseif provider == 'lsp' then
+        data.refresh_actions()
+        data.emit 'lsp'
+      else
+        data.emit(provider)
+      end
     end, 'Refresh panel')
     map('q', function()
-      vim.api.nvim_set_current_win(NVSlots.content_win())
+      local target = NVSlots.content_win()
+      if target and not NVSlots.slot_of_win(target) then
+        vim.api.nvim_set_current_win(target)
+      end
     end, 'Back to editor')
     map('<CR>', function()
       local handler = M.on_open[buf]
@@ -79,8 +125,26 @@ local STATUS = {
   ['?'] = { '★', 'Cyan' },
 }
 
+local function run_git_action(root, argv, on_done)
+  vim.system(vim.list_extend({ 'git', '-C', root }, argv), { text = true, timeout = 8000 }, function(res)
+    vim.schedule(function()
+      if res.code ~= 0 then
+        local msg = vim.trim((res.stderr or ''):gsub('%s+', ' '))
+        NVMessages.error(msg ~= '' and msg or ('git ' .. argv[1] .. ' failed'))
+      end
+      data.refresh_git()
+      if on_done then
+        on_done(res.code == 0)
+      end
+    end)
+  end)
+end
+
 --- Changed files grouped as staged / changes / untracked, with diff stats.
 function M.changes(win, slot)
+  if not data._setup then
+    data.setup()
+  end
   local w = inner(win)
   local git = data.git
   local lines, rows = {}, {}
@@ -99,6 +163,7 @@ function M.changes(win, slot)
     local groups = {
       {
         'Staged',
+        'staged',
         function(f)
           return f.staged
         end,
@@ -107,6 +172,7 @@ function M.changes(win, slot)
       },
       {
         'Changes',
+        'unstaged',
         function(f)
           return f.unstaged and not f.untracked
         end,
@@ -115,6 +181,7 @@ function M.changes(win, slot)
       },
       {
         'Untracked',
+        'untracked',
         function(f)
           return f.untracked
         end,
@@ -123,50 +190,180 @@ function M.changes(win, slot)
       },
     }
     for _, g in ipairs(groups) do
-      local members = vim.tbl_filter(g[2], git.files)
+      local members = vim.tbl_filter(g[3], git.files)
       if #members > 0 then
         lines[#lines + 1] = P.label(g[1], tostring(#members), w)
         for _, f in ipairs(members) do
-          local code = f[g[3]] == ' ' and f.x or f[g[3]]
+          local code = f[g[4]] == ' ' and f.x or f[g[4]]
           local st = STATUS[code] or STATUS.M
-          local stat = f[g[4]] or {}
+          local stat = f[g[5]] or {}
           local right = P.diffstat(stat.add, stat.del)
           local left = { { st[1] .. ' ', 'Nv' .. st[2] } }
           vim.list_extend(left, P.path(f.path, w - 2 - P.width(right) - 1))
           lines[#lines + 1] = P.row(left, right, w)
-          rows[#lines] = f.path
+          rows[#lines] = {
+            key = g[2] .. ':' .. f.path,
+            path = f.path,
+            oldpath = f.oldpath,
+            x = f.x,
+            y = f.y,
+            staged = f.staged,
+            unstaged = f.unstaged,
+            untracked = f.untracked,
+            conflict = f.conflict,
+            is_dir = f.is_dir,
+            group = g[2],
+            root = git.root,
+          }
         end
         lines[#lines + 1] = P.blank()
       end
     end
   end
 
-  -- <CR> diffs the file (diffview); `o` opens it in the content window.
-  local ok = show(win, slot, 'changes', lines, rows, function(path)
-    M.diff(path)
+  -- <CR> diffs the file (diffview); `o` opens it; `s` stages/unstages; `X` discards.
+  local ok = show(win, slot, 'changes', lines, rows, function(item)
+    M.diff(item)
   end)
   local buf = vim.api.nvim_win_get_buf(win)
-  vim.keymap.set('n', 'o', function()
-    local path = (vim.b[buf].nv_rows or {})[vim.api.nvim_win_get_cursor(0)[1]]
-    if path then
-      NVSlots.open_file(vim.fs.abspath(path))
+  if not vim.b[buf].nv_changes_keys then
+    vim.b[buf].nv_changes_keys = true
+    local function hovered()
+      return (vim.b[buf].nv_rows or {})[vim.api.nvim_win_get_cursor(0)[1]]
     end
-  end, { buffer = buf, nowait = true, desc = 'Open file' })
+    vim.keymap.set('n', 'o', function()
+      local item = hovered()
+      if not item then
+        return
+      end
+      local root = item.root or data.git.root or vim.fn.getcwd()
+      local abs = vim.fs.joinpath(root, item.path)
+      local st = vim.uv.fs_stat(abs)
+      if not st then
+        return NVMessages.warn('File no longer exists on disk: ' .. item.path)
+      end
+      if st.type == 'directory' then
+        if NVMiller and NVMiller.open then
+          NVMiller.open(abs)
+        end
+        return
+      end
+      NVSlots.open_file(abs)
+    end, { buffer = buf, nowait = true, silent = true, desc = 'Open file' })
+
+    vim.keymap.set('n', 's', function()
+      local item = hovered()
+      if not item then
+        return
+      end
+      local root = item.root or data.git.root or vim.fn.getcwd()
+      if item.group == 'staged' then
+        local args = { 'reset', '-q', 'HEAD', '--', item.path }
+        if item.oldpath then
+          args[#args + 1] = item.oldpath
+        end
+        run_git_action(root, args)
+      else
+        run_git_action(root, { 'add', '--', item.path })
+      end
+    end, { buffer = buf, nowait = true, silent = true, desc = 'Stage / unstage file' })
+
+    vim.keymap.set('n', 'X', function()
+      local item = hovered()
+      if not item then
+        return
+      end
+      local root = item.root or data.git.root or vim.fn.getcwd()
+      local abs = vim.fs.joinpath(root, item.path)
+      local label = item.untracked and 'Delete untracked' or 'Discard changes'
+      NVDialogs.select({
+        title = label .. '?',
+        message = item.path,
+        options = { label, 'Cancel' },
+        shortcuts = { y = label, d = label, n = 'Cancel', c = 'Cancel' },
+        initial_index = 2,
+      }, function(choice)
+        if choice ~= label then
+          return
+        end
+        if item.untracked then
+          if vim.fn.executable 'gio' == 1 then
+            vim.system({ 'gio', 'trash', '--', abs }, {}, function()
+              vim.schedule(data.refresh_git)
+            end)
+          else
+            vim.fn.delete(abs, 'rf')
+            data.refresh_git()
+          end
+        elseif item.group == 'staged' then
+          run_git_action(root, { 'checkout', 'HEAD', '--', item.path })
+        else
+          run_git_action(root, { 'checkout', '--', item.path })
+        end
+      end)
+    end, { buffer = buf, nowait = true, silent = true, desc = 'Discard changes' })
+  end
   return ok
 end
 
---- Diffview for one changed path: the working tree, or `rev` (that commit).
---- A submodule has no file diff in its parent, so its own working tree is
---- opened instead (`-C`).
-function M.diff(path, rev)
-  local entry = vim.fn.systemlist({ 'git', 'ls-files', '-s', '--', path })[1] or ''
+--- Diffview for one changed path (or structured changes-row payload), optionally
+--- at commit `rev`. Moves focus to the editing window before opening Diffview
+--- so the new tab never inherits slot panel window options.
+function M.diff(item, rev)
+  local path = type(item) == 'table' and item.path or item
+  if not path or path == '' then
+    return
+  end
+  local oldpath = type(item) == 'table' and item.oldpath or nil
+  local group = type(item) == 'table' and item.group or nil
+  local is_dir = type(item) == 'table' and item.is_dir or (path:sub(-1) == '/')
+  local root = (type(item) == 'table' and item.root) or (data.git and data.git.root) or vim.fn.getcwd()
+
+  if is_dir and not rev then
+    if NVMiller and NVMiller.open then
+      NVMiller.open(vim.fs.joinpath(root, path))
+    end
+    return
+  end
+
+  -- Record origin tab/win BEFORE shifting focus out of the Changes slot so
+  -- closing Diffview returns right where the user came from.
+  if NVDiffview and NVDiffview.record_origin then
+    NVDiffview.record_origin()
+  end
+
+  -- Switch to the content window before `DiffviewOpen` runs `tab split`, so
+  -- Diffview panes inherit editor chrome (numbers, signs, cursorline) instead
+  -- of panel chrome (`NvPanel`, `nonumber`, `signcolumn=no`).
+  local content = NVSlots and NVSlots.content_win and NVSlots.content_win()
+  if content and vim.api.nvim_win_is_valid(content) and not (NVSlots and NVSlots.slot_of_win and NVSlots.slot_of_win(content)) then
+    pcall(vim.api.nvim_set_current_win, content)
+  end
+
+  local res = vim.system(
+    { 'git', '-C', root, '--literal-pathspecs', 'ls-files', '-s', '--', path },
+    { text = true, timeout = 3000, env = vim.tbl_extend('force', vim.fn.environ(), { GIT_OPTIONAL_LOCKS = '0' }) }
+  ):wait()
+  local entry = (res and res.code == 0 and res.stdout) and (res.stdout:match '^[^\n]+' or '') or ''
   if entry:match '^160000' then
     if rev then
       return NVMessages.info(path .. ' is a submodule; that commit only moved its pointer')
     end
-    return vim.cmd('DiffviewOpen -C' .. vim.fn.fnameescape(vim.fn.fnamemodify(path, ':p')))
+    return vim.cmd('DiffviewOpen -C' .. vim.fn.fnameescape(vim.fs.joinpath(root, path)))
   end
-  vim.cmd('DiffviewOpen ' .. (rev and (rev .. '^! ') or '') .. '-- ' .. vim.fn.fnameescape(path))
+
+  local parts = { 'DiffviewOpen', '-C' .. vim.fn.fnameescape(root) }
+  if rev then
+    parts[#parts + 1] = rev .. '^!'
+  elseif group == 'staged' then
+    parts[#parts + 1] = '--cached'
+  end
+  parts[#parts + 1] = '--'
+  if oldpath and oldpath ~= '' and oldpath ~= path then
+    parts[#parts + 1] = vim.fn.fnameescape(':(literal)' .. oldpath)
+  end
+  parts[#parts + 1] = vim.fn.fnameescape(':(literal)' .. path)
+  vim.cmd(table.concat(parts, ' '))
 end
 
 -- ── opencode / project ─────────────────────────────────────────────────────
@@ -353,54 +550,7 @@ function M.lsp(win, slot)
   end)
 end
 
--- ── explorer ───────────────────────────────────────────────────────────────
-
---- nvim-tree, opened into the slot's own window.
-function M.explorer(win, slot)
-  local ok, api = pcall(require, 'nvim-tree.api')
-  if not ok then
-    return false
-  end
-  if vim.bo[vim.api.nvim_win_get_buf(win)].filetype ~= 'NvimTree' then
-    local back = vim.api.nvim_get_current_win()
-    api.tree.open { winid = win, find_file = false }
-    if vim.api.nvim_win_is_valid(back) then
-      vim.api.nvim_set_current_win(back)
-    end
-  end
-  local buf = vim.api.nvim_win_get_buf(win)
-  if vim.bo[buf].filetype ~= 'NvimTree' then
-    return false
-  end
-  NVSlots.set_buffer(slot, buf)
-  -- nvim-tree applies its own window options; restore the slot's look.
-  vim.wo[win].winhighlight =
-    'Normal:NvimTreeNormal,NormalNC:NvimTreeNormalNC,EndOfBuffer:NvimTreeEndOfBuffer,CursorLine:NvimTreeCursorLine,SignColumn:NvimTreeSignColumn'
-  vim.wo[win].winfixwidth = true
-  vim.wo[win].winfixheight = true
-  return true
-end
-
---- The node under the explorer cursor as `{ type, name }`, for the preview.
----@return table|nil entry, string|nil dir
-function M.explorer_entry()
-  local win = NVSlots.win 'left'
-  if not win or not vim.api.nvim_win_is_valid(win) then
-    return nil, nil
-  end
-  local ok, api = pcall(require, 'nvim-tree.api')
-  if not ok or vim.bo[vim.api.nvim_win_get_buf(win)].filetype ~= 'NvimTree' then
-    return nil, nil
-  end
-  local node
-  vim.api.nvim_win_call(win, function()
-    node = api.tree.get_node_under_cursor()
-  end)
-  if not node or not node.absolute_path then
-    return nil, nil
-  end
-  return { type = node.type == 'file' and 'file' or 'directory', name = node.absolute_path }, nil
-end
+-- ── quickfix ───────────────────────────────────────────────────────────────
 
 --- Show a quickfix/location list in the panel.
 ---@param win WinID
@@ -452,7 +602,6 @@ end
 -- Registry keyed by provider name: any slot can show any provider
 -- (`NVSlots.set_provider(slot, provider)`).
 M.by_name = {
-  explorer = M.explorer,
   changes = M.changes,
   session = M.session,
   lsp = M.lsp,

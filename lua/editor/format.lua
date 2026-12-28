@@ -10,13 +10,13 @@ function NVFormat.enabled(buf)
   buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
   local buffer = vim.b[buf].autoformat
   if buffer ~= nil then
-    return buffer
+    return buffer ~= false and buffer ~= 0
   end
-  return vim.g.autoformat == nil or vim.g.autoformat
+  return vim.g.autoformat == nil or (vim.g.autoformat ~= false and vim.g.autoformat ~= 0)
 end
 
 function NVFormat.toggle_global()
-  vim.g.autoformat = not (vim.g.autoformat == nil or vim.g.autoformat)
+  vim.g.autoformat = not (vim.g.autoformat == nil or (vim.g.autoformat ~= false and vim.g.autoformat ~= 0))
   NVMessages.info('Autoformat (global): ' .. (vim.g.autoformat and 'enabled' or 'disabled'))
 end
 
@@ -33,9 +33,12 @@ function NVFormat.setup()
       if not NVFormat.enabled(ev.buf) then
         return
       end
-      pcall(function()
+      local ok, err = pcall(function()
         require('conform').format { bufnr = ev.buf, async = false, lsp_format = 'fallback' }
       end)
+      if not ok then
+        NVMessages.warn('Format failed: ' .. tostring(err))
+      end
     end,
   })
 end

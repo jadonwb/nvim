@@ -70,12 +70,7 @@ local NVBlink = {
           end
           return { vim.o.lines - 1, 0 }
         end,
-        direction_priority = function()
-          if vim.api.nvim_get_mode().mode == 'c' and NVCmdlinePos and NVCmdlinePos() then
-            return { 's', 'n' }
-          end
-          return { 's', 'n' }
-        end,
+        direction_priority = { 's', 'n' },
         draw = {
           padding = 1,
           columns = { { 'kind_icon' }, { 'label', gap = 1 }, { 'kind' } },

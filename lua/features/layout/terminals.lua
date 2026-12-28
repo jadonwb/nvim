@@ -274,16 +274,19 @@ end
 --- Take `buf` off the screen wherever it is shown, leaving each place sane.
 local function detach(buf)
   for _, win in ipairs(shown_in(buf)) do
+    local slot = NVSlots and NVSlots.slot_of_win and NVSlots.slot_of_win(win) or nil
     if win == NVTerminals.float then
       float_hide()
-    elseif NVSlots.slot_of_win(win) == 'bottom' then
+    elseif slot == 'bottom' then
       NVTerminals.current.panel = nil
       prune()
       if NVTerminals.current.panel and NVTerminals.current.panel ~= buf then
         NVSlots.set_buffer('bottom', NVTerminals.current.panel)
-      else
+      elseif NVBottom and NVBottom.hide then
         NVBottom.hide()
       end
+    elseif slot then
+      NVSlots.set_provider(slot, 'empty')
     elseif vim.api.nvim_win_get_config(win).relative == '' then
       content_back(win)
     end
@@ -371,12 +374,15 @@ end
 
 on_exit = function(buf)
   for _, win in ipairs(shown_in(buf)) do
+    local slot = NVSlots and NVSlots.slot_of_win and NVSlots.slot_of_win(win) or nil
     if win == NVTerminals.float then
       float_hide()
-    elseif NVSlots.slot_of_win(win) == 'bottom' then
+    elseif slot == 'bottom' then
       local placeholder = vim.api.nvim_create_buf(false, true)
       vim.bo[placeholder].bufhidden = 'wipe'
       vim.api.nvim_win_set_buf(win, placeholder)
+    elseif slot then
+      NVSlots.set_provider(slot, 'empty')
     elseif vim.api.nvim_win_get_config(win).relative == '' then
       content_back(win)
     end
@@ -389,11 +395,13 @@ on_exit = function(buf)
   if was_panel and NVSlots.provider_of 'bottom' == 'terminal' and NVSlots.is_open 'bottom' then
     if NVTerminals.current.panel then
       NVSlots.set_buffer('bottom', NVTerminals.current.panel)
-    else
+    elseif NVBottom and NVBottom.hide then
       NVBottom.hide()
     end
   end
-  NVBottom.refresh_winbar()
+  if NVBottom and NVBottom.refresh_winbar then
+    NVBottom.refresh_winbar()
+  end
 end
 
 -- ── picker ─────────────────────────────────────────────────────────────────

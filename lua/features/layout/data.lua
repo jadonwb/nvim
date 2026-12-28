@@ -28,16 +28,34 @@ end
 
 -- ── git ────────────────────────────────────────────────────────────────────
 
-local function parse_numstat(out, into, staged)
-  for line in (out or ''):gmatch '[^\n]+' do
-    local add, del, path = line:match '^(%S+)%s+(%S+)%s+(.+)$'
-    if path then
-      path = path:gsub('^.* => ', '')
-      local entry = into[path] or {}
-      local key = staged and 'staged_stat' or 'stat'
-      entry[key] = { add = tonumber(add) or 0, del = tonumber(del) or 0 }
-      into[path] = entry
+--- Parse `git diff -z --numstat` output into `into[path]`.
+--- With `-z`, normal entries are `<add>\t<del>\t<path>\0`, and renames are
+--- `<add>\t<del>\t\0<old>\0<new>\0`.
+local function parse_numstat_z(out, into, staged)
+  if not out or out == '' then
+    return
+  end
+  local fields = vim.split(out, '\0', { plain = true })
+  local i = 1
+  local key = staged and 'staged_stat' or 'stat'
+  while i <= #fields do
+    local f = fields[i]
+    if f ~= '' then
+      local add, del, path = f:match '^(%S+)\t(%S+)\t(.*)$'
+      if add then
+        if path == '' then
+          -- Rename format: next two NUL fields are old, new.
+          path = fields[i + 2]
+          i = i + 2
+        end
+        if path and path ~= '' then
+          local entry = into[path] or {}
+          entry[key] = { add = tonumber(add) or 0, del = tonumber(del) or 0 }
+          into[path] = entry
+        end
+      end
     end
+    i = i + 1
   end
 end
 
@@ -65,9 +83,9 @@ end
 --
 -- git reports nothing by itself: a file created or edited outside Neovim (an
 -- agent, another terminal) leaves the panel stale until an unrelated event
--- fires. Watch the directories git reports on, plus the git directory, and
--- refresh when any of them changes. libuv watches one directory at a time, so
--- the set comes from `git ls-files` and grows with each changed path.
+-- fires. Watch the directories git reports on, plus the git directory and its
+-- refs, and refresh when any of them changes. libuv watches one directory at a
+-- time, so newly created subdirectories are also added live from fs events.
 
 --- Read-only git calls. `GIT_OPTIONAL_LOCKS=0` keeps status from refreshing
 --- the index (a write the watcher below would see as a change).
@@ -77,6 +95,7 @@ local function git_opts(cwd)
   return {
     cwd = cwd,
     text = true,
+    timeout = 8000,
     env = vim.tbl_extend('force', vim.fn.environ(), { GIT_OPTIONAL_LOCKS = '0' }),
   }
 end
@@ -84,16 +103,35 @@ end
 local WATCH_LIMIT = 2048
 local watchers = {} ---@type table<string, uv.uv_fs_event_t>
 local watch_count = 0
+local watch_overflow = false
 local watch_root ---@type string|nil
-local watch_event ---@type (fun()|nil)
+local watch_gen = 0
+local watch_event = debounce(80, function()
+  M.refresh_git()
+end)
+
+local function norm_watch_path(path)
+  if not path or path == '' then
+    return nil
+  end
+  local p = vim.fs.normalize(path)
+  if #p > 1 then
+    p = p:gsub('/+$', '')
+  end
+  return p
+end
 
 ---@param path string
 local function unwatch(path)
-  local handle = watchers[path]
+  local key = norm_watch_path(path)
+  if not key then
+    return
+  end
+  local handle = watchers[key]
   if not handle then
     return
   end
-  watchers[path] = nil
+  watchers[key] = nil
   watch_count = watch_count - 1
   pcall(handle.stop, handle)
   pcall(handle.close, handle)
@@ -104,40 +142,60 @@ local function unwatch_all()
     unwatch(path)
   end
   watch_root = nil
+  watch_overflow = false
 end
+
+local watch_tree
 
 ---@param path string
 local function watch(path)
-  if watchers[path] or not watch_event or watch_count >= WATCH_LIMIT then
+  local key = norm_watch_path(path)
+  if not key or watchers[key] or not watch_event then
+    return
+  end
+  if watch_count >= WATCH_LIMIT then
+    watch_overflow = true
     return
   end
   local handle = vim.uv.new_fs_event()
   if not handle then
+    watch_overflow = true
     return
   end
-  local ok = pcall(handle.start, handle, path, {}, function(err)
-    -- A watched file can be replaced (the index) or its directory removed.
+  local ok = pcall(handle.start, handle, key, {}, function(err, filename)
+    -- A watched file/dir can be removed or replaced.
     if err then
       vim.schedule(function()
-        unwatch(path)
+        unwatch(key)
+        watch_event()
       end)
       return
     end
-    vim.schedule(watch_event)
+    vim.schedule(function()
+      -- If a new subdirectory appeared (e.g. `mkdir foo`), start watching it
+      -- immediately so files later created inside it also fire live updates.
+      if type(filename) == 'string' and filename ~= '' and filename ~= '.git' then
+        local child = vim.fs.joinpath(key, filename)
+        local st = vim.uv.fs_lstat(child)
+        if st and st.type == 'directory' then
+          watch_tree(child)
+        end
+      end
+      watch_event()
+    end)
   end)
   if ok then
-    watchers[path] = handle
+    watchers[key] = handle
     watch_count = watch_count + 1
   else
+    watch_overflow = true
     pcall(handle.close, handle)
   end
 end
 
---- Watch every directory under `path`, up to the limit. git reports an
---- untracked tree as one entry (`dir/`), and libuv watches one directory at a
---- time, so the tree's own directories are added here.
+--- Watch every directory under `path`, up to the limit.
 ---@param path string
-local function watch_tree(path)
+watch_tree = function(path)
   local stack = { path }
   while #stack > 0 and watch_count < WATCH_LIMIT do
     local dir = table.remove(stack)
@@ -158,15 +216,36 @@ local function watch_tree(path)
       end
     end
   end
+  if #stack > 0 then
+    watch_overflow = true
+  end
+end
+
+local function prune_dead_watchers()
+  for path in pairs(watchers) do
+    if not vim.uv.fs_stat(path) then
+      unwatch(path)
+    end
+  end
 end
 
 --- Watch the working tree and the git directory. Cheap to call again.
 function M.watch_git()
+  watch_gen = watch_gen + 1
+  local gen = watch_gen
   local cwd = vim.fn.getcwd()
-  vim.async.run(function()
-    local top = vim.async.await(3, vim.system, { 'git', 'rev-parse', '--show-toplevel', '--absolute-git-dir' }, git_opts(cwd))
-    local lines = vim.split(vim.trim((top and top.stdout) or ''), '\n')
-    local root, gitdir = lines[1], lines[2]
+  local task = vim.async.run(function()
+    local top = vim.async.await(3, vim.system, {
+      'git', 'rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir',
+    }, git_opts(cwd))
+    vim.async.await(1, vim.schedule)
+    if gen ~= watch_gen then
+      return
+    end
+    local lines = vim.split(vim.trim((top and top.stdout) or ''), '\n', { plain = true })
+    local root = lines[1] and norm_watch_path(lines[1]) or nil
+    local gitdir = lines[2] and norm_watch_path(lines[2]) or nil
+    local commondir = lines[3] and norm_watch_path(vim.fs.abspath(lines[3])) or nil
     if not top or top.code ~= 0 or not root or root == '' then
       unwatch_all()
       return
@@ -174,30 +253,54 @@ function M.watch_git()
     if root ~= watch_root then
       unwatch_all()
       watch_root = root
+    else
+      prune_dead_watchers()
     end
     watch(root)
-    -- The index, HEAD and refs are replaced by rename, so watch their
-    -- directories instead of the files themselves.
-    if gitdir and gitdir ~= '' then
-      watch(gitdir)
-      watch(vim.fs.joinpath(gitdir, 'refs/heads'))
+    -- Index, HEAD and refs are replaced by rename; watch gitdir, common dir
+    -- (for linked worktrees), and nested refs trees (e.g. refs/heads/feat/*).
+    for _, gdir in ipairs { gitdir, commondir } do
+      if gdir and gdir ~= '' then
+        watch(gdir)
+        local refs = vim.fs.joinpath(gdir, 'refs')
+        if vim.uv.fs_stat(refs) then
+          watch_tree(refs)
+        end
+      end
     end
-    -- One listing from the root: the same commands in a subdirectory only
-    -- report that directory's files.
     local r = system_all({
       tracked = { 'git', 'ls-files', '-z' },
       others = { 'git', 'ls-files', '-z', '--others', '--exclude-standard' },
     }, git_opts(root))
+    if gen ~= watch_gen then
+      return
+    end
     for _, result in ipairs { r.tracked, r.others } do
       for file in ((result and result.stdout) or ''):gmatch '[^%z]+' do
-        watch(vim.fs.joinpath(root, vim.fs.dirname(file)))
+        local dir = vim.fs.dirname(file)
+        watch(dir == '.' and root or vim.fs.joinpath(root, dir))
       end
     end
   end)
+  if task and task.on_complete then
+    task:on_complete(function() end)
+  end
 end
 
 local running = false
 local queued = false
+
+local function parse_branch_header(head)
+  local branch = head:match '^No commits yet on (.+)$'
+  if branch then
+    return branch, nil, 0, 0
+  end
+  branch = head:match '^(.-)%.%.%.' or head:match '^(%S+)'
+  local upstream = head:match '%.%.%.(%S+)'
+  local ahead = tonumber(head:match 'ahead (%d+)') or 0
+  local behind = tonumber(head:match 'behind (%d+)') or 0
+  return branch, upstream, ahead, behind
+end
 
 function M.refresh_git()
   -- An event that lands while git is running is not dropped: run once more
@@ -208,93 +311,135 @@ function M.refresh_git()
   end
   running = true
   local cwd = vim.fn.getcwd()
-  vim.async.run(function()
+  local task = vim.async.run(function()
+    local top = vim.async.await(3, vim.system, { 'git', 'rev-parse', '--show-toplevel' }, git_opts(cwd))
+    vim.async.await(1, vim.schedule)
+    if not top or top.code ~= 0 then
+      M.git = { files = {}, ready = true, repo = false, root = nil }
+      emit 'changes'
+      return
+    end
+    local root = norm_watch_path(vim.trim(top.stdout or '')) or cwd
     local results = system_all({
-      status = { 'git', 'status', '--porcelain=v1', '-b', '--untracked-files=normal' },
-      unstaged = { 'git', 'diff', '--numstat' },
-      staged = { 'git', 'diff', '--cached', '--numstat' },
-    }, git_opts(cwd))
-    running = false
+      status = { 'git', 'status', '--porcelain=v1', '-b', '-z', '--untracked-files=normal' },
+      unstaged = { 'git', 'diff', '-z', '--numstat' },
+      staged = { 'git', 'diff', '-z', '--cached', '--numstat' },
+    }, git_opts(root))
+
     local status = results.status
     if not status or status.code ~= 0 then
-      M.git = { files = {}, ready = true, repo = false }
+      M.git = { files = {}, ready = true, repo = false, root = nil }
       emit 'changes'
-    else
-      local stats = {}
-      parse_numstat(results.unstaged and results.unstaged.stdout, stats, false)
-      parse_numstat(results.staged and results.staged.stdout, stats, true)
+      return
+    end
 
-      local git = { files = {}, ready = true, repo = true, ahead = 0, behind = 0 }
-      for line in status.stdout:gmatch '[^\n]+' do
-        if line:sub(1, 2) == '##' then
-          local head = line:sub(4)
-          git.branch = head:match '^No commits yet on (.+)$' or head:match '^([^%.%s]+)'
-          git.upstream = head:match '%.%.%.(%S+)'
-          git.ahead = tonumber(head:match 'ahead (%d+)') or 0
-          git.behind = tonumber(head:match 'behind (%d+)') or 0
-        else
-          local x, y, path = line:sub(1, 1), line:sub(2, 2), line:sub(4)
-          path = path:gsub('^.* %-> ', ''):gsub('^"(.*)"$', '%1')
+    local stats = {}
+    parse_numstat_z(results.unstaged and results.unstaged.stdout, stats, false)
+    parse_numstat_z(results.staged and results.staged.stdout, stats, true)
+
+    local git = { files = {}, ready = true, repo = true, root = root, ahead = 0, behind = 0 }
+    local entries = vim.split(status.stdout or '', '\0', { plain = true })
+    local i = 1
+    while i <= #entries do
+      local rec = entries[i]
+      if rec ~= '' then
+        if rec:sub(1, 2) == '##' then
+          git.branch, git.upstream, git.ahead, git.behind = parse_branch_header(rec:sub(4))
+        elseif #rec >= 4 then
+          local x, y, path = rec:sub(1, 1), rec:sub(2, 2), rec:sub(4)
+          local oldpath
+          if x == 'R' or x == 'C' or y == 'R' or y == 'C' then
+            -- With porcelain `-z`, the next NUL record is the original path.
+            oldpath = entries[i + 1]
+            i = i + 1
+          end
           local stat = stats[path] or {}
+          local conflict = x == 'U' or y == 'U' or (x == 'A' and y == 'A') or (x == 'D' and y == 'D')
           git.files[#git.files + 1] = {
             path = path,
+            oldpath = oldpath,
             x = x,
             y = y,
-            staged = x ~= ' ' and x ~= '?',
-            unstaged = y ~= ' ' or x == '?',
+            staged = not conflict and x ~= ' ' and x ~= '?',
+            unstaged = conflict or y ~= ' ' or x == '?',
             untracked = x == '?',
+            conflict = conflict,
+            is_dir = path:sub(-1) == '/',
             stat = stat.stat,
             staged_stat = stat.staged_stat,
           }
         end
       end
-      table.sort(git.files, function(a, b)
-        return a.path < b.path
-      end)
-      M.git = git
-      if watch_root then
-        for _, f in ipairs(git.files) do
-          local dir = vim.fs.joinpath(watch_root, vim.fs.dirname(f.path))
-          watch(dir)
-          -- An untracked tree is one `dir/` entry: watch inside it, so later
-          -- edits and new files there are seen as well.
-          if f.path:sub(-1) == '/' then
-            watch_tree(dir)
-          end
+      i = i + 1
+    end
+    table.sort(git.files, function(a, b)
+      return a.path < b.path
+    end)
+    M.git = git
+    if watch_root ~= root then
+      M.watch_git()
+    else
+      for _, f in ipairs(git.files) do
+        local dir = vim.fs.dirname(f.path)
+        local full_dir = dir == '.' and root or vim.fs.joinpath(root, dir)
+        watch(full_dir)
+        if f.is_dir then
+          watch_tree(vim.fs.joinpath(root, f.path))
         end
       end
-      emit 'changes'
     end
+    emit 'changes'
+  end)
+
+  local function finish()
+    running = false
     if queued then
       queued = false
-      M.refresh_git()
+      vim.schedule(M.refresh_git)
     end
-  end)
+  end
+  if task and task.on_complete then
+    task:on_complete(finish)
+  else
+    finish()
+  end
 end
 
 --- Extra git facts for the dashboard, fetched on demand.
 ---@param cb fun(info: { log: string[], stashes: integer, remote?: string })
 function M.git_details(cb)
-  vim.async.run(function()
+  local root = (M.git and M.git.root) or vim.fn.getcwd()
+  local done = false
+  local task = vim.async.run(function()
     local r = system_all({
       log = { 'git', 'log', '-n', '12', '--format=%h%x09%cr%x09%an%x09%s' },
       stashes = { 'git', 'stash', 'list' },
       remote = { 'git', 'remote', 'get-url', 'origin' },
-    }, { text = true })
+    }, git_opts(root))
     local info = { log = {}, stashes = 0 }
-    for line in (r.log.stdout or ''):gmatch '[^\n]+' do
+    for line in ((r.log and r.log.stdout) or ''):gmatch '[^\n]+' do
       local hash, when, author, subject = line:match '^(%S+)\t([^\t]*)\t([^\t]*)\t(.*)$'
       if hash then
         info.log[#info.log + 1] = { hash = hash, when = when, author = author, subject = subject }
       end
     end
-    for _ in (r.stashes.stdout or ''):gmatch '[^\n]+' do
+    for _ in ((r.stashes and r.stashes.stdout) or ''):gmatch '[^\n]+' do
       info.stashes = info.stashes + 1
     end
-    local remote = vim.trim(r.remote.stdout or '')
+    local remote = vim.trim((r.remote and r.remote.stdout) or '')
     info.remote = remote ~= '' and remote or nil
+    done = true
     cb(info)
   end)
+  if task and task.on_complete then
+    task:on_complete(function()
+      if not done then
+        vim.schedule(function()
+          cb { log = {}, stashes = 0 }
+        end)
+      end
+    end)
+  end
 end
 
 -- ── lsp ────────────────────────────────────────────────────────────────────
@@ -661,14 +806,22 @@ end
 -- ── wiring ─────────────────────────────────────────────────────────────────
 
 function M.setup()
+  if M._setup then
+    return
+  end
+  M._setup = true
   local group = vim.api.nvim_create_augroup('NV panel data', { clear = true })
   -- gitsigns already coalesces edits for 100 ms; keep the extra wait short so
-  -- the changes panel follows a save or stage closely.
+  -- the changes panel follows a save, stage, or external edit closely.
   local git_soon = debounce(80, M.refresh_git)
   watch_event = git_soon
-  vim.api.nvim_create_autocmd({ 'FocusGained', 'BufWritePost', 'DirChanged', 'ShellCmdPost' }, { group = group, callback = git_soon })
+  vim.api.nvim_create_autocmd({ 'FocusGained', 'BufWritePost', 'FileChangedShellPost', 'DirChanged', 'ShellCmdPost' }, { group = group, callback = git_soon })
   vim.api.nvim_create_autocmd('DirChanged', { group = group, callback = M.watch_git })
-  vim.api.nvim_create_autocmd('User', { group = group, pattern = { 'GitSignsUpdate', 'GitSignsChanged', 'LazyGitClosed' }, callback = git_soon })
+  vim.api.nvim_create_autocmd('User', {
+    group = group,
+    pattern = { 'GitSignsUpdate', 'GitSignsChanged', 'DiffviewFilesStaged', 'DiffviewViewClosed' },
+    callback = git_soon,
+  })
   vim.api.nvim_create_autocmd('TermClose', { group = group, callback = git_soon })
 
   local lsp_soon = debounce(150, function()
@@ -738,6 +891,10 @@ function M.setup()
       if (M.opencode.busy and not live) or elapsed >= 15000 then
         elapsed = 0
         M.refresh_opencode()
+      end
+      -- Fallback poll when inotify watch limit was exceeded and a changes panel is open.
+      if watch_overflow and NVSlots and NVSlots.slot_with_provider and NVSlots.slot_with_provider 'changes' then
+        M.refresh_git()
       end
     end)
   )

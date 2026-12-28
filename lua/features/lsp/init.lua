@@ -193,7 +193,11 @@ local function attach(client, buf)
     local ok = k.method == nil or client:supports_method(k.method, buf)
     if ok then
       if k.rhs == false then
-        pcall(vim.keymap.del, k.mode or 'n', k.lhs, { buffer = buf })
+        -- Suppress Neovim 0.13 global defaults (gra/grn/etc.) buffer-locally
+        -- when deleting a buffer-local mapping has nothing to delete.
+        if not pcall(vim.keymap.del, k.mode or 'n', k.lhs, { buffer = buf }) then
+          vim.keymap.set(k.mode or 'n', k.lhs, '<Nop>', { buffer = buf, silent = true })
+        end
       else
         vim.keymap.set(k.mode or 'n', k.lhs, k.rhs, { buffer = buf, desc = k.desc, silent = true, nowait = true })
       end
@@ -204,15 +208,17 @@ end
 --- Use LSP folding when the server supports it, without overriding a fold
 --- method the user already chose for the buffer.
 ---@param client vim.lsp.Client
-local function folds(client)
-  if not client:supports_method 'textDocument/foldingRange' then
+---@param buf integer
+local function folds(client, buf)
+  if not client:supports_method('textDocument/foldingRange', buf) then
     return
   end
-  if vim.wo.foldmethod == 'expr' then
-    return
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    if vim.api.nvim_win_is_valid(win) and vim.wo[win].foldmethod ~= 'expr' then
+      vim.wo[win].foldmethod = 'expr'
+      vim.wo[win].foldexpr = 'v:lua.vim.lsp.foldexpr()'
+    end
   end
-  vim.wo.foldmethod = 'expr'
-  vim.wo.foldexpr = 'v:lua.vim.lsp.foldexpr()'
 end
 
 function M.setup()
@@ -268,7 +274,7 @@ function M.setup()
         client.server_capabilities.hoverProvider = false
       end
       attach(client, ev.buf)
-      folds(client)
+      folds(client, ev.buf)
     end,
   })
 end

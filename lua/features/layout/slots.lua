@@ -48,7 +48,7 @@ NVSlots = {
   ---@type table<string, fun(win: WinID, name: string): boolean>
   providers = {},
   defaults = {
-    left = 'explorer',
+    left = 'empty',
     right_top = 'changes',
     right_mid = 'session',
     right_bottom = 'lsp',
@@ -112,14 +112,19 @@ end
 function NVSlots.provider_for(name, mem)
   mem = mem or NVSlots.memory()
   local default = NVSlots.provider_default(name)
-  if name == 'left' and default == 'empty' then
+  if name == 'left' and gutter_launch() then
     return default
   end
   local remembered = mem.providers[name]
-  if name == 'left' and remembered == 'empty' then
-    remembered = nil
-  end
   return (remembered and NVSlots.providers[remembered]) and remembered or default
+end
+
+local function in_temporary_tab(tabid)
+  tabid = tabid or api.nvim_get_current_tabpage()
+  if vim.t[tabid].nv_compare or vim.t[tabid].nv_miller then
+    return true
+  end
+  return NVTabs and NVTabs.is_temporary and NVTabs.is_temporary(tabid) or false
 end
 
 ---@param win WinID?
@@ -286,6 +291,9 @@ end
 ---@param name string
 ---@return WinID|nil
 function NVSlots.ensure(name)
+  if in_temporary_tab() then
+    return nil
+  end
   local win = existing(name)
   if win then
     return win
@@ -373,6 +381,9 @@ end
 --- Show a slot the user had hidden; remembered per project.
 ---@param name string
 function NVSlots.show(name)
+  if in_temporary_tab() then
+    return
+  end
   if not (name == 'left' and gutter_launch()) then
     remember(function(entry)
       entry.closed[name] = nil
@@ -517,6 +528,9 @@ vim.api.nvim_create_autocmd('User', {
 --- Without `only`, opens every slot the user has not hidden in this project.
 ---@param only? string[] Restrict to these slots (session restore).
 function NVSlots.open(only)
+  if in_temporary_tab() then
+    return
+  end
   local center = center_win() or api.nvim_get_current_win()
   teardown()
   local tab = tab_state()
@@ -794,35 +808,46 @@ end
 ---@param provider string
 ---@return boolean
 function NVSlots.set_provider(name, provider)
+  if in_temporary_tab() then
+    return false
+  end
   local fn = NVSlots.providers[provider]
   local slot = tab_state().slots[name]
   if not fn or not slot then
     return false
   end
+  local prev = slot.provider
   slot.provider = provider
+  local ok, res = pcall(fn, slot.win, name)
+  if not ok or res == false then
+    slot.provider = prev
+    if not ok then
+      NVMessages.warn(('slot %s: %s'):format(name, res))
+    end
+    return false
+  end
   if name ~= 'bottom' and not (name == 'left' and gutter_launch()) then
     remember(function(entry)
       entry.providers[name] = provider ~= NVSlots.provider_default(name) and provider or nil
     end)
   end
-  local ok, err = pcall(fn, slot.win, name)
-  if not ok then
-    NVMessages.warn(('slot %s: %s'):format(name, err))
-  end
   NVSlots.sync_winbar(name)
-  return ok
+  return true
 end
 
 ---@param name string
+---@param tabid? TabID
 ---@return boolean
-function NVSlots.render_slot(name)
-  local slot = tab_state().slots[name]
+function NVSlots.render_slot(name, tabid)
+  local slot = tab_state(tabid).slots[name]
   local fn = slot and slot.provider and NVSlots.providers[slot.provider]
   if not (fn and api.nvim_win_is_valid(slot.win)) then
     return false
   end
   local ok = pcall(fn, slot.win, name)
-  NVSlots.sync_winbar(name)
+  if not tabid or tabid == api.nvim_get_current_tabpage() then
+    NVSlots.sync_winbar(name)
+  end
   return ok
 end
 
@@ -868,6 +893,9 @@ end
 --- next press restores that same set of slots and providers; panels opened
 --- while the layout was off join it.
 function NVSlots.toggle()
+  if in_temporary_tab() then
+    return
+  end
   local tab = tab_state()
   if tab.focus then
     local saved = tab.focus_slots or { names = {}, providers = {} }
@@ -924,7 +952,11 @@ function NVSlots.open_file(path, opts)
     return
   end
   local win = NVSlots.content_win()
+  if NVSlots.slot_of_win(win) then
+    return
+  end
   api.nvim_set_current_win(win)
+  NVSlots.editor_window(win)
   vim.cmd('edit ' .. vim.fn.fnameescape(path))
   if opts and opts.line then
     pcall(api.nvim_win_set_cursor, win, { opts.line, math.max(0, (opts.col or 1) - 1) })
@@ -1036,11 +1068,16 @@ local function needs_room()
   end
   local ncols = vim.tbl_count(cols)
   if ncols >= 2 then
-    local side = 0
+    local side, right_counted = 0, false
     for _, name in ipairs(SIDES) do
       local win = existing(name)
-      if win and (name == 'left' or name == 'right_top' or not existing 'right_top') then
-        side = side + api.nvim_win_get_width(win) + 1
+      if win then
+        if name == 'left' then
+          side = side + api.nvim_win_get_width(win) + 1
+        elseif not right_counted then
+          side = side + api.nvim_win_get_width(win) + 1
+          right_counted = true
+        end
       end
     end
     if (vim.o.columns - side) / ncols < NVSlots.READ_W then
@@ -1052,7 +1089,7 @@ end
 
 function NVSlots.check_room()
   local tab = tab_state()
-  if NVSlots.restoring or tab.focus or vim.t.nv_compare then
+  if NVSlots.restoring or tab.focus or in_temporary_tab() then
     return
   end
   if tab.room then
@@ -1262,51 +1299,14 @@ function NVSlots.setup()
     end,
   })
 
-  -- The layout applies once real work starts: the dashboard stays full
-  -- screen, the first file opened in this tab brings the panels in. A launch
-  -- with no layout instead opens its inset column immediately, so the text is
-  -- off the screen edge before anything is opened.
-  --
-  -- Both decisions are made again at event time: a restart restores the
-  -- original invocation after startup, so the classification this process
-  -- began with can be the wrong one by the time a file is opened.
+  -- Workspaces stay clean until the user opens the layout (<M-i>, <leader>li,
+  -- panel toggle, or :NVLayout open). Transient/embedded gutter launches still
+  -- open the empty left inset column so text does not start at the screen edge.
   local profile = require 'config.profile'
   local layout_launch, gutter_launch_now = profile.wants 'layout', profile.wants 'gutter'
-  if layout_launch or gutter_launch_now then
-    vim.api.nvim_create_autocmd('BufWinEnter', {
-      group = group,
-      callback = function(ev)
-        local tab = tab_state()
-        if tab.focus or NVSlots.is_applied() or NVSlots.restoring or not is_real_file(ev.buf) or vim.t.nv_compare then
-          return
-        end
-        -- A restart restores the original launch (and its layout) itself; until
-        -- then this process looks like a workspace and must not build panels.
-        if NVEnv.restart_pending then
-          return
-        end
-        if NVTabs and NVTabs.is_temporary and NVTabs.is_temporary(api.nvim_get_current_tabpage()) then
-          return
-        end
-        local win = api.nvim_get_current_win()
-        if api.nvim_win_get_config(win).relative ~= '' then
-          return
-        end
-        vim.schedule(function()
-          if not tab_state().focus and not NVSlots.is_applied() and api.nvim_win_is_valid(win) then
-            tab_state().content = win
-            NVSlots.open()
-          end
-        end)
-      end,
-    })
-  end
   if gutter_launch_now and not layout_launch then
-    -- No layout, but the text should not start at the screen edge: open the
-    -- empty left column straight away. Scheduled rather than on VimEnter,
-    -- because plugins can load from that event, after it has already fired.
     vim.schedule(function()
-      if NVSlots.is_applied() or vim.t.nv_compare then
+      if NVSlots.is_applied() or NVSlots.restoring or NVEnv.restart_pending or in_temporary_tab() then
         return
       end
       local win = api.nvim_get_current_win()
@@ -1344,6 +1344,23 @@ function NVSlots.setup()
     end,
   })
 
+  -- Re-render data-driven slots on TabEnter so updates that landed while in
+  -- Diffview/Miller/another tab are immediately reflected on return.
+  vim.api.nvim_create_autocmd('TabEnter', {
+    group = group,
+    callback = function()
+      if in_temporary_tab() then
+        return
+      end
+      local tabid = api.nvim_get_current_tabpage()
+      for name, slot in pairs(tab_state(tabid).slots) do
+        if NVSlots.resize_providers[slot.provider] then
+          NVSlots.render_slot(name, tabid)
+        end
+      end
+    end,
+  })
+
   vim.api.nvim_create_autocmd('BufEnter', {
     group = group,
     callback = function(ev)
@@ -1353,16 +1370,21 @@ function NVSlots.setup()
     end,
   })
 
-  -- Data-driven panels refresh on their own events (providers.lua owns the
-  -- caches); this only re-renders whichever slot shows them.
+  -- Data-driven panels refresh on their own events (data.lua owns the caches);
+  -- re-render matching slots across every valid tabpage so background tabs do
+  -- not go stale while Diffview or another tab is focused.
   vim.api.nvim_create_autocmd('User', {
     group = group,
     pattern = { 'NVPanelData' },
     callback = function(ev)
       local provider = ev.data and ev.data.provider
-      for name, slot in pairs(tab_state().slots) do
-        if not provider or slot.provider == provider then
-          NVSlots.render_slot(name)
+      for tabid, tab in pairs(NVSlots._tabs) do
+        if api.nvim_tabpage_is_valid(tabid) then
+          for name, slot in pairs(tab.slots) do
+            if not provider or slot.provider == provider then
+              NVSlots.render_slot(name, tabid)
+            end
+          end
         end
       end
     end,

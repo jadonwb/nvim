@@ -148,7 +148,13 @@ function M.track(id, cb, force)
     end
   end)
   C.pending(id, function(perr, p)
-    local entry = { permissions = {}, forms = {} }
+    if perr then
+      if l then
+        l.debug('session pending catch-up failed', { id = id, err = perr })
+      end
+      return
+    end
+    local entry = M.pending[id] or { permissions = {}, forms = {} }
     for _, req in ipairs(p and p.permissions or {}) do
       entry.permissions[req.id] = req
     end
@@ -161,7 +167,6 @@ function M.track(id, cb, force)
         id = id,
         permissions = vim.tbl_count(entry.permissions),
         forms = vim.tbl_count(entry.forms),
-        err = perr,
       })
     end
     changed(id)
@@ -270,7 +275,8 @@ local handlers = {
   ['permission.asked'] = function(d, id)
     M.pending[id] = M.pending[id] or { permissions = {}, forms = {} }
     M.pending[id].permissions[d.id] = d
-    M.notify_waiting(id, 'permission', d.action .. (d.resources and d.resources[1] and (' ' .. d.resources[1]) or ''))
+    local action = tostring(d.action or '')
+    M.notify_waiting(id, 'permission', action .. (d.resources and d.resources[1] and (' ' .. d.resources[1]) or ''))
   end,
   ['permission.replied'] = function(d, id)
     if M.pending[id] then
@@ -313,9 +319,7 @@ function M.notify_waiting(id, what, detail)
   if detail and detail ~= '' then
     lines[#lines + 1] = detail
   end
-  if not M.is_internal(id) then
-    lines[#lines + 1] = 'Answer it in the TUI.'
-  end
+  lines[#lines + 1] = 'Answer it in the TUI.'
   NVMessages.warn(table.concat(lines, '\n'), { title = 'OpenCode' })
 end
 

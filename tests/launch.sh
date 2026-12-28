@@ -104,7 +104,7 @@ fi
 if command -v script >/dev/null; then
   tui_probe=':lua vim.wait(1000, function() return vim.g.did_very_lazy end); vim.fn.writefile({require("config.profile").kind(), vim.bo.filetype, tostring(NVSlots.is_applied()), tostring(package.loaded.lualine ~= nil), tostring(vim.o.laststatus)}, vim.env.NV_PROBE)'
   picker_probe=':lua local picker; local found = vim.wait(2000, function() picker = Snacks.picker.get()[1]; return picker and vim.iter(picker:items()):any(function(item) return item.file == vim.env.NV_TUI_FILE end) end); vim.fn.writefile({tostring(found)}, vim.env.NV_PICKER_PROBE); if picker then picker:close() end'
-  file_probe=':lua vim.cmd.edit(vim.env.NV_TUI_FILE); vim.wait(2000, function() return NVSlots.is_applied() end); vim.fn.writefile({NVSlots.provider_of("left") or "none", tostring(package.loaded.lualine ~= nil), tostring(vim.o.laststatus)}, vim.env.NV_PROBE, "a")'
+  file_probe=':lua vim.cmd.edit(vim.env.NV_TUI_FILE); vim.wait(400); vim.fn.writefile({NVSlots.provider_of("left") or "none", tostring(package.loaded.lualine ~= nil), tostring(vim.o.laststatus)}, vim.env.NV_PROBE, "a")'
   mkdir "$tmp/project"
   cp "$tmp/one" "$tmp/project/dashboard-first-file.txt"
   got=''
@@ -122,11 +122,11 @@ if command -v script >/dev/null; then
     fail=$((fail + 1))
     printf 'FAIL - dashboard f did not list the project file on the first open\n'
   fi
-  if [ "$got" = $'workspace\nsnacks_dashboard\nfalse\nfalse\n0\nexplorer\ntrue\n3' ] &&
+  if [ "$got" = $'workspace\nsnacks_dashboard\nfalse\nfalse\n0\nnone\ntrue\n3' ] &&
     LC_ALL=C grep -aqF 'LazyGit' "$tmp/terminal" &&
     ! LC_ALL=C grep -aqF 'Help poor children' "$tmp/terminal"; then
     pass=$((pass + 1))
-    printf 'ok   - terminal draws the dashboard first, then loads lualine and the explorer with a file\n'
+    printf 'ok   - terminal draws the dashboard first, then loads lualine without auto-opening layout\n'
   else
     fail=$((fail + 1))
     printf 'FAIL - terminal workspace startup and layout:\n%s\n' "$got"

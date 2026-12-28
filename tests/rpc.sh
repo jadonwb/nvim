@@ -45,24 +45,17 @@ act() { nvim --server "$sock" --remote-expr "v:lua.NVSlots.$1" >/dev/null 2>&1; 
 fail=0
 check() { if ! grep -q -- "$2" <<<"$1"; then printf 'FAIL: %s\n  got: %s\n' "$3" "$1"; fail=1; fi }
 
-# Setup is deferred past startup; give the first file a moment to apply it.
-for _ in $(seq 1 50); do
-  s=$(state)
-  grep -q '"applied":true' <<<"$s" && break
-  sleep 0.2
-done
-check "$s" '"applied":true' 'layout applies on the first file'
-
-# Closing over RPC is the external focus-mode switch.
-act "close()"
+# Layout is off by default when opening a file; explicit RPC open applies it.
+sleep 0.4
 s=$(state)
-check "$s" '"applied":false' 'close over RPC removes the layout'
+check "$s" '"applied":false' 'layout stays off by default on the first file'
 
 act "open()"
 s=$(state)
 check "$s" '"applied":true' 'open over RPC applies the layout'
 check "$s" '"provider":"changes"' 'changes provider assigned'
 check "$s" '"provider":"session"' 'session provider assigned'
+check "$s" '"provider":"empty"' 'left slot empty provider assigned'
 
 act "remove('bottom')"
 s=$(state)

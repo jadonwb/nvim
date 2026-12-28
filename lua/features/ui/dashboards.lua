@@ -298,6 +298,19 @@ local function view_git(w)
   local git = data.git
   local details = state.details or { log = {}, stashes = 0 }
 
+  if not git.ready then
+    lines[#lines + 1] = P.header('\u{e0a0}', 'Git', {}, w)
+    lines[#lines + 1] = P.blank()
+    lines[#lines + 1] = { { 'reading git status…', 'NvMuted' } }
+    return lines
+  end
+  if git.repo == false then
+    lines[#lines + 1] = P.header('\u{e0a0}', 'Git', {}, w)
+    lines[#lines + 1] = P.blank()
+    lines[#lines + 1] = { { 'not a git repository', 'NvMuted' } }
+    return lines
+  end
+
   local chips = {}
   if git.upstream then
     chips[#chips + 1] = P.chip(git.upstream, 'Muted')

@@ -147,7 +147,7 @@ function NVUi.float(opts)
   end
 
   -- A float closed outside this module (`:q`, `<C-w>c`, a plugin) must take its
-  -- backdrop with it, or the editor stays dimmed with nothing on top.
+  -- backdrop and cleanup hook with it, or timers/handles leak and the editor stays dimmed.
   local group = vim.api.nvim_create_augroup('nvui-float-' .. handle.win, { clear = true })
   vim.api.nvim_create_autocmd('WinClosed', {
     group = group,
@@ -161,6 +161,10 @@ function NVUi.float(opts)
       handle.backdrop = nil
       NVUi.handles[handle.win] = nil
       pcall(vim.api.nvim_del_augroup_by_id, group)
+      if type(handle.on_close) == 'function' and not handle._closed then
+        handle._closed = true
+        pcall(handle.on_close, handle)
+      end
     end,
   })
 
